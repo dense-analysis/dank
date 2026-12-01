@@ -1267,6 +1267,12 @@ unavailable original pages still apply. See [scope tests](
 
 ## Category training and assignment
 
+Training takes turns among configured domains with embedded posts. A small
+limit can still reach only part of the source list. The completion log shows
+attempted posts and posts with new labels for each domain. Use a domain-filtered
+training run followed by reprocessing to improve a source's coverage. See
+[category training and recovery](features/categories.md).
+
 Training uses OpenAI Decisions predicate probabilities; calibration must be
 checked against reviewed examples. Refusals, missing answers and invalid
 scores fail without

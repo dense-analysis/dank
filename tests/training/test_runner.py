@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import logging
 from collections.abc import Iterable
 from typing import Any, TypedDict, cast
 from unittest.mock import AsyncMock, MagicMock
@@ -46,9 +47,17 @@ class FakeTrainingClient:
                                 == params["algorithm"]])
 
         assert "FROM posts FINAL" in query
-        cursor = cast(tuple[str, str], params["cursor"])
-        posts = [row for row in self.posts
-                 if (row.domain, row.post_id) > cursor]
+        assert "WHERE domain = %(domain)s AND updated_at >= %(since)s" in query
+        assert "(%(cursor)s IS NULL OR post_id > %(cursor)s)" in query
+        assert "ORDER BY post_id LIMIT %(page_size)s" in query
+        cursor = params["cursor"]
+        posts = sorted(
+            (row for row in self.posts
+             if row.domain == params["domain"]
+             and row.updated_at >= params["since"]
+             and (cursor is None or row.post_id > cursor)),
+            key=lambda row: row.post_id,
+        )
 
         return QueryResult([
             row._asdict() for row in posts[:params["page_size"]]
@@ -204,7 +213,10 @@ async def test_zero_confidence_is_not_inserted(confidence: float) -> None:
         client.insert_rows.assert_not_awaited()
 
 
-async def test_training_continues_after_full_and_partial_refusals() -> None:
+async def test_training_continues_after_full_and_partial_refusals(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="dank.training.runner")
     storage = FakeTrainingClient([
         embedded_post(vector=(1, i))._replace(
             post_id=str(i), html="<p>Body</p>", html_embedding=(1, i),
@@ -223,6 +235,7 @@ async def test_training_continues_after_full_and_partial_refusals() -> None:
     assert len(storage.examples) == 1
     assert storage.examples[0]["category"] == "science"
     assert storage.examples[0]["confidence"] == 0.9
+    assert "domain=example.com attempted=2 labelled=1" in caplog.text
 
 
 async def test_invalid_answer_does_not_stop_later_posts(
@@ -248,3 +261,42 @@ async def test_invalid_answer_does_not_stop_later_posts(
     assert len(storage.examples) == 1
     assert storage.examples[0]["embedding"] == [1.0, 1.0]
     assert "Skipping category training post" in caplog.text
+
+
+async def test_small_training_budgets_share_domains_and_resume(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Force page boundaries and exhaust one domain after a single post.
+    monkeypatch.setattr("dank.training.runner.CANDIDATE_PAGE_SIZE", 3)
+    storage = FakeTrainingClient([
+        embedded_post(vector=(source + 1, number + 1))._replace(
+            domain=domain, post_id=str(number), url=f"https://{domain}/{number}",
+        )
+        for source, (domain, count) in enumerate([
+            ("a.test", 8), ("b.test", 1), ("c.test", 4),
+        ])
+        for number in reversed(range(count))
+    ])
+    storage.posts.append(embedded_post(vector=())._replace(
+        domain="c.test", post_id="", url="https://c.test/empty",
+    ))
+    scorer = MagicMock()
+    scorer.score = AsyncMock(return_value={"science": 0.9, "software": 0.5})
+
+    with caplog.at_level(logging.INFO, logger="dank.training.runner"):
+        for _ in range(3):
+            assert await _train_posts(
+                cast(ClickHouseClient, storage), scorer,
+                CategorySettings(definitions=DEFINITIONS, concurrency=4),
+                ["a.test", "b.test", "c.test"],
+                since=datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC),
+                limit=2,
+            ) == 2
+
+    assert [call.args[0]["url"] for call in scorer.score.await_args_list] == [
+        "https://a.test/0", "https://b.test/0",
+        "https://c.test/0", "https://a.test/1",
+        "https://c.test/1", "https://a.test/2",
+    ]
+    assert "domain=c.test attempted=0 labelled=0" in caplog.text
+    assert "domain=c.test attempted=1 labelled=1" in caplog.text
