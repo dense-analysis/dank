@@ -14,7 +14,13 @@ from dank.model import YouTubePlaylistCapture
 from dank.scrape.ytdlp_runtime import js_runtime_options
 
 from .payloads import as_dict, objects
+from .playlist_lockups import (
+    lockup_page_items,
+    scoped_lockup_continuation,
+    selected_lockup_items,
+)
 from .playlists import (
+    PlaylistPage,
     continuation_playlist_page,
     initial_playlist_page,
     playlist_capture,
@@ -49,6 +55,7 @@ class PlaylistResponseCapture:
         self.max_entries = max_entries
         self.count = 0
         self.started = False
+        self.lockups = False
         self.token = ""
         self.tokens: set[str] = set()
 
@@ -68,12 +75,21 @@ class PlaylistResponseCapture:
         self.output({"event": "metadata", "raw": metadata})
         self.page(source, initial=True)
 
-    def page(self, data: object, *, initial: bool = False) -> None:
-        result = (
-            initial_playlist_page(data, identifier=self.identifier)
-            if initial
-            else continuation_playlist_page(data, identifier=self.identifier)
-        )
+    def page(self, data: object, *, initial: bool = False) -> object:
+        if initial:
+            result = initial_playlist_page(data, identifier=self.identifier)
+            self.lockups = result.lockups
+        elif self.lockups:
+            data = scoped_lockup_continuation(as_dict(data), self.identifier)
+            action = data["onResponseReceivedActions"][0]
+            change = action["appendContinuationItemsAction"]
+            contents = change["continuationItems"]
+            entries, token = lockup_page_items(contents, self.identifier)
+            result = PlaylistPage(entries, token, recognized=True)
+        else:
+            result = continuation_playlist_page(
+                data, identifier=self.identifier,
+            )
 
         if not result.recognized:
             raise ValueError("Unrecognized playlist listing")
@@ -91,6 +107,8 @@ class PlaylistResponseCapture:
             self.output({"event": "entry", "raw": raw})
             self.count += 1
 
+        return data
+
 
 def select_playlist_tab(
     data: object,
@@ -101,6 +119,25 @@ def select_playlist_tab(
 
     if selected is None:
         raise ValueError("Missing selected playlist tab")
+
+    header = as_dict(
+        as_dict(as_dict(data).get("header")).get("playlistHeaderRenderer"),
+    )
+    section = as_dict(
+        as_dict(selected.get("content")).get("sectionListRenderer"),
+    )
+    items = selected_lockup_items(section, identifier)
+
+    if items is not None:
+        if header.get("playlistId") != identifier:
+            raise ValueError("Unexpected playlist header identity")
+
+        return {**selected, "content": {"sectionListRenderer": {
+            "targetId": "VL" + identifier,
+            "contents": [{"itemSectionRenderer": {
+                "targetId": identifier, "contents": items,
+            }}],
+        }}}
 
     for node in objects(selected.get("content")):
         for key in ("playlistVideoListRenderer", "richGridRenderer"):
@@ -203,7 +240,7 @@ def install_playlist_capture(
             response: Any = base._extract_response(*args, **kwargs)
 
             if token:
-                capture.page(response)
+                response = capture.page(response)
 
             return response
 

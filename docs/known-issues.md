@@ -1258,6 +1258,13 @@ unavailable original pages still apply. See [scope tests](
   Shorts renderers and occurrence IDs are retained. Other unknown layouts
   fail rather than become empty snapshots. Unavailable placeholders are kept
   when present; missing placeholders remain an explicit count gap.
+- Some public playlists use video lockup cards. On 2026-12-01 a signed-out
+  yt-dlp capture of [Essence of calculus](https://www.youtube.com/playlist?list=PLZHQObOWTQDMsr9K-rj53DwVRMYO3t5Yr)
+  retained all 12 videos in order with browser startup disabled. YouTube
+  ended the section with an empty recommendations response. A failed or
+  unfamiliar continuation preserves the older snapshot. [Playlist lockup
+  tests](../tests/scrape/test_youtube_playlist_lockups.py) cover pagination,
+  duplicate occurrences, unrelated suggestions and interrupted checks.
 - `tests/scrape/test_youtube_playlists.py` covers order/sort hashes, duplicate
   occurrences, unavailable entries, full continuation traversal, repeated-token
   failure, unchanged reuse, partial preservation and pointer publication.
