@@ -23,6 +23,7 @@ export const emptyResponses: { [P in ListPath]: ApiResponse<P> } = {
   },
   "/api/reader/categories": { categories: [] },
   "/api/reader/source-settings": { sources: [], in_database: false },
+  "/api/reader/source-settings/export": { format: 1, sources: [] },
   "/api/reader/posts": { posts: [], next_cursor: null, limited: false },
   "/api/reader/x/authors": {
     authors: [],

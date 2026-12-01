@@ -141,6 +141,80 @@
         }
       }
     },
+    "/api/reader/source-settings/export": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Export Saved Sources",
+        "description": "Back up the ordered source table, including disabled sources.",
+        "operationId": "export_saved_sources_api_reader_source_settings_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceBackup"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reader/source-settings/import": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Import Saved Sources",
+        "description": "Replace the whole source table in one transaction.",
+        "operationId": "import_saved_sources_api_reader_source_settings_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceBackup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceRestoreResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reader/source-settings/{source_id}": {
       "get": {
         "tags": [
@@ -5055,6 +5129,30 @@
         ],
         "title": "SourceAdapterModel"
       },
+      "SourceBackup": {
+        "properties": {
+          "format": {
+            "type": "integer",
+            "const": 1,
+            "title": "Format"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceOut"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "format",
+          "sources"
+        ],
+        "title": "SourceBackup",
+        "description": "A portable, ordered snapshot of the Postgres sources."
+      },
       "SourceBody": {
         "properties": {
           "enabled": {
@@ -5255,6 +5353,20 @@
           "id"
         ],
         "title": "SourceOut"
+      },
+      "SourceRestoreResult": {
+        "properties": {
+          "imported": {
+            "type": "integer",
+            "title": "Imported"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "imported"
+        ],
+        "title": "SourceRestoreResult"
       },
       "SourceTargetModel": {
         "properties": {

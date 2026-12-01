@@ -12,6 +12,8 @@ POSTGRES_ARGS := --username=dank --dbname=dank
 ifeq ($(MODE),docker)
 CONFIG_TEMPLATE := config.example.toml
 RUN := $(COMPOSE) run --rm -T dank
+# Use the selected, already-running database without starting ClickHouse.
+SOURCE_RUN = $(COMPOSE) $(if $(SOURCE_PROJECT),-p "$$SOURCE_PROJECT") run --rm --no-deps -T dank
 SCRAPE := bash src/dank/run_x_login.sh --scrape $(COMPOSE) --
 WEB := $(COMPOSE) up --build --wait
 X_LOGIN := bash src/dank/run_x_login.sh $(COMPOSE) --
@@ -19,6 +21,7 @@ YOUTUBE_LOGIN := python3 src/dank/run_youtube_login.py $(COMPOSE) --
 else ifeq ($(MODE),native)
 CONFIG_TEMPLATE := config.native.example.toml
 RUN := $(UV) run
+SOURCE_RUN := $(RUN)
 SCRAPE := $(RUN) scrape
 WEB := $(RUN) web --no-reload
 X_LOGIN := $(RUN) x-login
@@ -27,7 +30,7 @@ else
 $(error MODE must be docker or native)
 endif
 
-.PHONY: help config up web down logs scrape scrub process train query embed download-model x-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import openapi test lint
+.PHONY: help config up web down logs scrape scrub process train query embed download-model x-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import sources-export sources-restore copy-sources openapi test lint
 
 help:
 	@printf '%s\n' \
@@ -57,6 +60,9 @@ help:
 		'  db-atlas        On the host: run an Atlas command with telemetry off; pass ARGS' \
 		'  atlas           On the host: install the pinned Atlas binary; ARGS=--dir=DIR shares one' \
 		'  sources-import  Copy the sources in config.toml into Postgres' \
+		'  sources-export  Save Postgres sources as JSON; pass FILE=<backup>' \
+		'  sources-restore Replace all Postgres sources; pass FILE=<backup>' \
+		'  copy-sources    Replace TO sources with FROM; Docker also needs FROM_PROJECT and TO_PROJECT' \
 		'  openapi         On the host: regenerate the API schema and the reader'\''s types' \
 		'  test            On the host: use all CPUs for pytest; pass paths or options through ARGS' \
 		'  lint            On the host: run all linters, which can fix files' \
@@ -166,6 +172,38 @@ atlas:
 
 sources-import:
 	$(RUN) dank-db import-sources
+
+# Paths are passed through the environment, so checkout names can contain
+# spaces and shell punctuation. The host handles files in both modes.
+export FILE FROM TO FROM_PROJECT TO_PROJECT SOURCE_PROJECT
+
+sources-export:
+	@set -eu; : "$${FILE:?Pass FILE=path/to/backup.json}"; \
+	[ ! -d "$$FILE" ] || { echo "Choose a backup filename." >&2; exit 2; }; \
+	umask 077; tmp=$$(mktemp "$$FILE.XXXXXX"); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	$(SOURCE_RUN) dank-db $(value ARGS) export-sources > "$$tmp"; \
+	mv -f "$$tmp" "$$FILE"
+
+sources-restore:
+	@set -eu; : "$${FILE:?Pass FILE=path/to/backup.json}"; \
+	$(SOURCE_RUN) dank-db $(value ARGS) restore-sources < "$$FILE"
+
+copy-sources:
+ifneq ($(strip $(ARGS)),)
+	@echo 'For custom config paths, export and restore with ARGS for each checkout.' >&2; exit 2
+endif
+ifeq ($(MODE),docker)
+	@set -eu; : "$${FROM_PROJECT:?Pass FROM_PROJECT=source-compose-project}" "$${TO_PROJECT:?Pass TO_PROJECT=destination-compose-project}"; \
+	if [ "$$FROM_PROJECT" = "$$TO_PROJECT" ]; then echo 'Choose two different Compose projects.' >&2; exit 2; fi
+endif
+	@set -eu; : "$${FROM:?Pass FROM=source-checkout}" "$${TO:?Pass TO=destination-checkout}"; \
+	from=$$(cd "$$FROM" && pwd -P); to=$$(cd "$$TO" && pwd -P); \
+	if [ "$$from" = "$$to" ]; then echo 'Choose two different checkouts.' >&2; exit 2; fi; \
+	tmp=$$(mktemp "$${TMPDIR:-/tmp}/dank-sources.XXXXXX"); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	$(MAKE) -C "$$from" sources-export FILE="$$tmp" SOURCE_PROJECT="$${FROM_PROJECT:-}"; \
+	$(MAKE) -C "$$to" sources-restore FILE="$$tmp" SOURCE_PROJECT="$${TO_PROJECT:-}"
 
 # The reader's types follow the schema, so regenerate both together.
 openapi:

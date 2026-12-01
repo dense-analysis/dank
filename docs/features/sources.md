@@ -137,6 +137,44 @@ make sources-import
 
 Each worktree has its own database, and imports from its own `config.toml`.
 
+## Back up, restore and copy saved sources
+
+Save the Postgres source table to a private JSON file. Restore replaces the
+destination's complete table in one transaction. An empty list deliberately
+clears it. Back up the destination first if you want its previous list.
+
+```sh
+make sources-export FILE=before.json
+make sources-restore FILE=before.json
+make copy-sources FROM=../main TO="../my worktree" FROM_PROJECT=dank TO_PROJECT=dank-my-task
+make copy-sources MODE=native FROM=../main TO="../my worktree"
+```
+
+These commands run with each installation’s configuration and database.
+They need Postgres running with its schema at head. The reader can be
+stopped. Docker copy requires the two distinct Compose project names that
+own the running databases, because both checkouts otherwise default to
+`dank`. See [parallel instances](../development.md#parallel-instances).
+Native copy uses each checkout’s configured database. Verify those are
+distinct. To use a native instance with another config filename, pass
+`ARGS='--config task-config.toml'` to `sources-export` or `sources-restore`.
+For this case and for different modes or Compose file overrides,
+export with the source’s `MODE` and `COMPOSE`, then restore with the
+destination’s. A new worktree receives sources only when you copy them.
+
+Format 1 contains `{"format": 1, "sources": [...]}`, with the same source
+objects as the management API, in collection order. It retains UUIDs,
+disabled sources and targets, tags, options, adapter-specific feeds and
+repeated domains with different settings. The document excludes installation
+settings, paths, browser sessions and passwords. Feed URLs and account
+targets are saved verbatim. Use public source addresses. Recognizable
+URL credentials cause transfer to stop before writing a backup or restore.
+
+Copies and restores only affect the Postgres source table. While
+`sources_in_database` is off, collection still uses `config.toml`. For a
+whole-database backup use `make postgres-dump`. To import a TOML source
+list for the first time, use `make sources-import` as above.
+
 ## Edit sources in the reader
 
 Open **Sources** and choose **Manage**. **Collected** is the list of sources
@@ -251,7 +289,7 @@ added in, which the import takes from `config.toml`), `enabled`, and `config`,
 the rest as JSON. A unique index on a hash of `config` refuses duplicates.
 
 A save changes one row in one short transaction. There's no version history,
-so an edit can't be undone in the app; back up with `make postgres-dump`. When
+so an edit can't be undone in the app; back up sources with `make sources-export`. When
 two tabs edit different sources, both edits stick. When they edit the same one,
 the last save wins.
 
@@ -263,6 +301,8 @@ Under `/api/reader/source-settings`. See
 | Method | Path | Does |
 | --- | --- | --- |
 | `GET` | `/api/reader/source-settings` | `{sources: [...], in_database}`: every source in order, disabled ones too, and whether DANK uses them, which is false while the switch is off |
+| `GET` | `/api/reader/source-settings/export` | The ordered format-1 source backup |
+| `POST` | `/api/reader/source-settings/import` | Restore a complete backup, including an intentionally empty one. Answers `{"imported": count}`. Use `make sources-restore` for backups over the API’s 1 MiB body limit |
 | `GET` | `/api/reader/source-settings/{id}` | One source |
 | `POST` | `/api/reader/source-settings` | Add a source, sent without an ID. Answers `201` with the saved source |
 | `PUT` | `/api/reader/source-settings/{id}` | Replace a source, including whether it and each target are enabled |

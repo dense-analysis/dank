@@ -68,6 +68,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/source-settings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Saved Sources
+         * @description Back up the ordered source table, including disabled sources.
+         */
+        get: operations["export_saved_sources_api_reader_source_settings_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/source-settings/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Saved Sources
+         * @description Replace the whole source table in one transaction.
+         */
+        post: operations["import_saved_sources_api_reader_source_settings_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/source-settings/{source_id}": {
         parameters: {
             query?: never;
@@ -1296,6 +1336,19 @@ export interface components {
             feeds: components["schemas"]["SourceTargetModel"][] | null;
         };
         /**
+         * SourceBackup
+         * @description A portable, ordered snapshot of the Postgres sources.
+         */
+        SourceBackup: {
+            /**
+             * Format
+             * @constant
+             */
+            format: 1;
+            /** Sources */
+            sources: components["schemas"]["SourceOut"][];
+        };
+        /**
          * SourceBody
          * @description A whole source, without its ID.
          */
@@ -1343,6 +1396,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** SourceRestoreResult */
+        SourceRestoreResult: {
+            /** Imported */
+            imported: number;
         };
         /**
          * SourceTargetModel
@@ -2038,6 +2096,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_saved_sources_api_reader_source_settings_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceBackup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_saved_sources_api_reader_source_settings_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceBackup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceRestoreResult"];
                 };
             };
             /** @description Error */

@@ -177,6 +177,9 @@ Make defaults to Docker. Add `MODE=native` to run an application command with
 | `make db-diff NAME=<name>`, `make db-check` | Generate a migration from model changes, or check they match; on the host |
 | `make db-atlas ARGS='<command>'` | Run any other Atlas command with telemetry off; on the host |
 | `make sources-import` | Copy the sources in `config.toml` into Postgres; see [sources](docs/features/sources.md) |
+| `make sources-export FILE=<backup>` | Save Postgres sources as a portable JSON file |
+| `make sources-restore FILE=<backup>` | Replace the Postgres source list from a JSON backup |
+| `make copy-sources FROM=<checkout> TO=<checkout>` | Copy Postgres sources between checkouts. Docker also needs `FROM_PROJECT` and `TO_PROJECT` |
 | `make openapi` | Regenerate `reader/openapi.json` and the reader's API types after changing a route or model; on the host |
 | `make test` | Run pytest on all available CPUs. Pass paths or options through `ARGS`. |
 | `make lint` | Run all linters, which can fix files; on the host |

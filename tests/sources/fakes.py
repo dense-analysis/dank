@@ -37,6 +37,9 @@ class FakeSourceRepository:
         if self.rows:
             raise AlreadyImported
 
+        await self.replace_all(sources)
+
+    async def replace_all(self, sources: Iterable[Source]) -> None:
         sources = list(sources)
         self._refuse_duplicates(sources)
         self.rows = sources
