@@ -19,6 +19,7 @@ export const emptyResponses: { [P in ListPath]: ApiResponse<P> } = {
     total_posts: 0,
     blog_external_count: 0,
     in_database: false,
+    ignored_toml_sources: false,
   },
   "/api/reader/categories": { categories: [] },
   "/api/reader/source-settings": { sources: [], in_database: false },

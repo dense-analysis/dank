@@ -71,6 +71,9 @@ With `sources_in_database` off, the default, the reader loads `sources` from
 Docker also copies the mounted TOML into the container at startup. Editing the
 host file does not update the sidebar or a refresh launched by the running app.
 A successful refresh therefore does not mean newly added sources were attempted.
+Settings shows the active source origin and the Docker recreate command. It
+reports the configuration loaded at startup, so editing a host file does not
+produce a freshness verdict in the reader.
 
 On 2026-10-26, X run `ea85d21b-e2e9-4369-b75e-febdc7335b82` saved 1,343 posts
 from the previous 37-account list after `JDM4NC` was added to the host config.

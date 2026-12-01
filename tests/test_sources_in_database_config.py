@@ -59,6 +59,20 @@ def test_the_switch_keeps_the_sources_config_lists(
     )
 
     assert [source.domain for source in settings.sources] == ["example.com"]
+    assert settings.ignored_toml_sources
+
+
+@pytest.mark.parametrize(
+    ("config", "ignored"), [
+        ("sources_in_database = true\n", False),
+        ("sources_in_database = true\nsources = []\n", True),
+        ('sources = ["example.com"]\n', False),
+    ],
+)
+def test_ignored_source_notice_uses_key_presence(
+    tmp_path: pathlib.Path, config: str, *, ignored: bool,
+) -> None:
+    assert _load(tmp_path, config).ignored_toml_sources == ignored
 
 
 @pytest.mark.parametrize(

@@ -26,6 +26,12 @@ Changing it needs a restart: `make web ARGS='--force-recreate dank'` with
 Docker, which copies `config.toml` in when the container starts. Switching
 keeps both the table and the list, so you can switch back later.
 
+Open **Settings → Collection configuration** to see which source list the
+running reader uses. In Postgres mode it also tells you if the startup file
+contained a `sources` key, even an empty list. The notice exposes only the
+presence of that key. Docker reads a startup copy and cannot tell whether
+the host file has changed since.
+
 ## Keep sources in config.toml
 
 Set the switch off and list your sources in the same file:

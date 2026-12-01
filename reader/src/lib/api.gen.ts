@@ -1364,6 +1364,8 @@ export interface components {
             blog_external_count: number;
             /** In Database */
             in_database: boolean;
+            /** Ignored Toml Sources */
+            ignored_toml_sources: boolean;
         };
         /** ThumbnailTitleOut */
         ThumbnailTitleOut: {

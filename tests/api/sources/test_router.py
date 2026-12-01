@@ -169,11 +169,15 @@ async def test_the_switch_with_an_empty_table_shows_no_sources(
 async def test_the_sidebar_says_where_its_sources_come_from(
     app: FastAPI, client: AsyncClient, settings: Settings,
 ) -> None:
-    # The reader watches for edits only when the sources come from Postgres.
     config = (await client.get("/api/reader/sources")).json()
-    switched = settings._replace(sources_in_database=True)
+    switched = settings._replace(
+        sources_in_database=True, ignored_toml_sources=True,
+    )
     app.dependency_overrides[deps.settings] = lambda: switched
     app.dependency_overrides[saved_sources] = lambda: FakeSourceRepository()
     saved = (await client.get("/api/reader/sources")).json()
 
     assert (config["in_database"], saved["in_database"]) == (False, True)
+    assert (config["ignored_toml_sources"], saved["ignored_toml_sources"]) == (
+        False, True,
+    )

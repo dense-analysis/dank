@@ -314,6 +314,7 @@ class Settings(NamedTuple):
     # the other, never both; see docs/features/sources.md.
     sources_in_database: bool = False
     account_schedule: AccountScheduleSettings = DEFAULT_ACCOUNT_SCHEDULE
+    ignored_toml_sources: bool = False
 
 
 def _as_dict(value: object) -> dict[str, Any] | None:
@@ -1362,6 +1363,7 @@ def load_settings(path: str | pathlib.Path = "config.toml") -> Settings:
         postgres=postgres_settings,
         categories=category_settings,
         sources_in_database=sources_in_database,
+        ignored_toml_sources=sources_in_database and "sources" in data,
     )
 
 

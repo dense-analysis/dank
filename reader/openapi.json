@@ -5317,6 +5317,10 @@
           "in_database": {
             "type": "boolean",
             "title": "In Database"
+          },
+          "ignored_toml_sources": {
+            "type": "boolean",
+            "title": "Ignored Toml Sources"
           }
         },
         "additionalProperties": false,
@@ -5325,7 +5329,8 @@
           "sources",
           "total_posts",
           "blog_external_count",
-          "in_database"
+          "in_database",
+          "ignored_toml_sources"
         ],
         "title": "SourcesResponse"
       },
