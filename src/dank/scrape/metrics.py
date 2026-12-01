@@ -46,6 +46,7 @@ class SourceMetrics:
         self.index = index
         self.source = source
         self.feed_urls = source.feed_urls
+        self.youtube_listing_failures: list[tuple[str, str]] = []
         self.started_at = datetime.datetime.now(datetime.UTC)
         self.started = time.monotonic()
         self.finished_at: datetime.datetime | None = None
@@ -129,6 +130,7 @@ class SourceMetrics:
             "accounts": list(self.source.accounts),
             "tags": list(self.source.tags),
             "feed_urls": list(self.feed_urls),
+            "youtube_listing_failures": list(self.youtube_listing_failures),
             "started_at": self.started_at, "finished_at": self.finished_at,
             "elapsed_ms": self.elapsed_ms, "collection_ms": self.collection_ms,
             "status": self.status, "error_type": self.error_type,

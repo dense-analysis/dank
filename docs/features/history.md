@@ -36,6 +36,11 @@ limit; zero means unlimited, including older runs.
 means downloads were disabled. Older runs default to all three types, matching
 the behaviour before this option existed.
 
+YouTube source rows keep each listing failure in `youtube_listing_failures` as
+a (feed name, reason) pair. The terminal warning uses the same reason. Causes
+come from a fixed list so cookies, request headers and provider messages stay
+out of diagnostics. Older rows have an empty array.
+
 ## Timing and counts
 
 - `collection_ms`: source discovery and article collection, before queued

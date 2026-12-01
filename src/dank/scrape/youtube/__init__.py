@@ -57,6 +57,8 @@ from .playlist_library import collect_playlist_library
 from .playlists import playlist_id
 from .ytdlp_home import YtDlpHomeResult, collect_ytdlp_home
 from .ytdlp_listings import (
+    ListingFailure,
+    ListingReason,
     ListingStopped,
     ListingWorker,
     collect_listing,
@@ -594,6 +596,8 @@ async def _scrape_listing_feed(
                 feed, settings, capture.receive,
                 cookies=cookies, worker=worker,
             )
+        except TimeoutError as error:
+            raise ListingFailure(ListingReason.TIMEOUT) from error
         finally:
             capture.flush()
             capture.batches.put_nowait(None)
@@ -615,9 +619,7 @@ async def _scrape_listing_feed(
     )
 
     if not capture.item_ids:
-        raise YouTubeFeedError(
-            "No usable feed items found; check access or renderer changes",
-        )
+        raise ListingFailure(ListingReason.EMPTY)
 
     if (track_checks and is_scheduled_channel(feed)
             and reason != "repeated stall"):
@@ -646,10 +648,18 @@ def _collection_failure(name: str, error: Exception) -> None:
     count("fetch_failures")
     stats = current_source.get()
 
-    if stats is not None:
-        stats.error_type = type(error).__name__
+    reason = type(error).__name__
 
-    logger.warning("YouTube %s failed (%s)", name, type(error).__name__)
+    if stats is not None:
+        stats.error_type = reason
+
+    if isinstance(error, ListingFailure):
+        reason = error.reason.value
+
+        if stats is not None:
+            stats.youtube_listing_failures.append((name, reason))
+
+    logger.warning("YouTube %s failed (%s)", name, reason)
 
 
 async def scrape_youtube_feeds(

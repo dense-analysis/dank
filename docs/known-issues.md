@@ -259,6 +259,12 @@ successful pagination, stopping before a continuation request, and reuse across
 channels. A listing timeout reaps the worker and keeps streamed results. The
 next listing starts a replacement process.
 
+Feed warnings distinguish a missing tab or listing, a redirect to Home, an
+extractor error and other approved causes. Run history saves the feed name and
+reason in `scrape_source_runs.youtube_listing_failures`. Older rows have no
+reason detail. An unrecognized worker error appears as **Unclassified listing
+failure**. Items received before an error survive and later feeds continue.
+
 Up to three channel workers share DANK's HTTP limits by default. An HTTP 429
 ends the affected listing and delays new requests to that host. The cooldown
 uses YouTube's `Retry-After` value with a two-second minimum. Listings that
