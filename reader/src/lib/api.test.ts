@@ -191,7 +191,7 @@ describe("reader API", () => {
     );
     const [path] = vi.mocked(fetch).mock.calls[0];
     const url = new URL(String(path), "https://reader.test");
-    expect(url.pathname).toBe("/api/reader/post");
+    expect(url.pathname).toBe("/api/reader/posts/detail");
     expect(url.searchParams.get("domain")).toBe("a/b.example");
     expect(url.searchParams.get("id")).toBe("id?x=y&z");
   });

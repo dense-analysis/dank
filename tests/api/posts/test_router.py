@@ -1,4 +1,4 @@
-"""GET /api/reader/posts, /post and /x/authors: HTTP in, JSON out."""
+"""HTTP tests for post listings, post detail and X authors."""
 
 from __future__ import annotations
 
@@ -307,7 +307,7 @@ async def test_post_detail_returns_a_direct_object(
     store.posts["a.example", "same"] = row("a.example")
 
     response = await client.get(
-        "/api/reader/post?domain=+a.example+&id=same",
+        "/api/reader/posts/detail?domain=+a.example+&id=same",
     )
 
     assert response.status_code == 200
@@ -315,7 +315,7 @@ async def test_post_detail_returns_a_direct_object(
 
 
 async def test_missing_post_is_not_found(client: AsyncClient) -> None:
-    response = await client.get("/api/reader/post?domain=gone&id=gone")
+    response = await client.get("/api/reader/posts/detail?domain=gone&id=gone")
 
     assert (response.status_code, response.json()) == (404, {
         "error": "Article not found", "code": "not_found", "fields": [],
@@ -328,13 +328,28 @@ async def test_missing_post_is_not_found(client: AsyncClient) -> None:
 async def test_post_needs_a_domain_and_id(
     client: AsyncClient, query: str,
 ) -> None:
-    response = await client.get("/api/reader/post?" + query)
+    response = await client.get("/api/reader/posts/detail?" + query)
 
     assert response.status_code == 400
     assert response.json()["code"] == "invalid_request"
 
 
-async def test_post_ignores_other_keys(
+@pytest.mark.parametrize(("query", "field"), [
+    ("from=feed", "from"), ("domain=other", "domain"), ("id=other", "id"),
+])
+async def test_detail_rejects_unknown_and_repeated_parameters(
+    client: AsyncClient, query: str, field: str,
+) -> None:
+    response = await client.get(
+        f"/api/reader/posts/detail?domain=a.example&id=same&{query}",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_request"
+    assert response.json()["fields"][0]["path"] == f"query.{field}"
+
+
+async def test_legacy_post_still_ignores_other_keys(
     client: AsyncClient, store: FakePostStore,
 ) -> None:
     store.posts["a.example", "same"] = row("a.example")
@@ -363,7 +378,9 @@ async def test_left_out_fields_stay_left_out_and_nulls_stay_null(
     }
     store.payloads_by_key["reddit.com", "t3_a"] = detail
 
-    response = await client.get("/api/reader/post?domain=reddit.com&id=t3_a")
+    response = await client.get(
+        "/api/reader/posts/detail?domain=reddit.com&id=t3_a",
+    )
 
     assert response.json() == detail
     assert "x" not in response.json()
@@ -379,7 +396,7 @@ async def test_unexpected_payload_keys_fail_rather_than_leak(
 
     async with http_client(app, raise_app_exceptions=False) as client:
         response = await client.get(
-            "/api/reader/post?domain=a.example&id=same",
+            "/api/reader/posts/detail?domain=a.example&id=same",
         )
 
     assert response.status_code == 503

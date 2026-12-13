@@ -129,7 +129,7 @@ async function fixture(page: Page) {
       await route.fulfill({
         json: { posts: items, next_cursor: null, limited: false },
       });
-    } else if (url.pathname.endsWith("/post")) {
+    } else if (url.pathname.endsWith("/posts/detail")) {
       await route.fulfill({ json: post(url.searchParams.get("id") ?? "10") });
     } else await route.fulfill({ json: {} });
   });

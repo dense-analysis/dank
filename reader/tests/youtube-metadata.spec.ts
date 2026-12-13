@@ -41,7 +41,7 @@ async function fixture(page: Page, initial = item()) {
   const state = { video: initial, posts: 0, fail: false, unavailable: false };
   await page.route("**/api/reader/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith(`/youtube/metadata/${id}`)) {
+    if (path.endsWith(`/youtube/videos/${id}/metadata/collect`)) {
       state.posts++;
       expect(route.request().method()).toBe("POST");
       if (state.fail) {

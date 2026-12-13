@@ -197,11 +197,11 @@ async function fixtures(page: Page, post = article(), linkedPost?: Post) {
       return route.fulfill({
         json: { items: [video], next_cursor: null, total: 1 },
       });
-    if (url.pathname.endsWith("/connection"))
+    if (url.pathname.endsWith("/connections/detail"))
       return route.fulfill({ json: { evidence: ref } });
     if (url.pathname.endsWith("/sources"))
       return route.fulfill({ json: { sources: [], total_posts: 1 } });
-    if (url.pathname.endsWith("/post"))
+    if (url.pathname.endsWith("/posts/detail"))
       return route.fulfill({
         json:
           linkedPost &&

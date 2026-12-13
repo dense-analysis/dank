@@ -50,8 +50,11 @@ async function fixture(page: Page, initial = blank) {
   const state = { result: initial, posts: 0, reads: 0, fail: false };
   await page.route("**/api/reader/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith(`/youtube/transcript/${id}`)) {
-      if (route.request().method() === "POST") {
+    const transcript = `/api/reader/youtube/videos/${id}/transcript`;
+    if (path === transcript || path === `${transcript}/collect`) {
+      const collect = path !== transcript;
+      expect(route.request().method()).toBe(collect ? "POST" : "GET");
+      if (collect) {
         state.posts++;
         if (state.fail)
           return route.fulfill({

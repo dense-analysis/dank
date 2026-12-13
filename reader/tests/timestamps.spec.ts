@@ -80,7 +80,7 @@ test("All and source readers share recent dates and switch yesterday to an exact
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const found = posts.find(
           (post) => post.id === url.searchParams.get("id"),
         );

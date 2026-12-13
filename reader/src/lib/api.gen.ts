@@ -152,7 +152,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reader/post": {
+    "/api/reader/posts/detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -163,7 +163,7 @@ export interface paths {
          * Read Post
          * @description One post, with its archived discussion.
          */
-        get: operations["read_post_api_reader_post_get"];
+        get: operations["read_post_api_reader_posts_detail_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -212,7 +212,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reader/connection": {
+    "/api/reader/connections/detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -223,7 +223,7 @@ export interface paths {
          * Read Connection
          * @description One saved link, found exactly even beyond a neighbourhood's limit.
          */
-        get: operations["read_connection_api_reader_connection_get"];
+        get: operations["read_connection_api_reader_connections_detail_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -356,7 +356,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reader/youtube/metadata/{video_id}": {
+    "/api/reader/youtube/videos/{video_id}/metadata/collect": {
         parameters: {
             query?: never;
             header?: never;
@@ -369,14 +369,14 @@ export interface paths {
          * Collect Video Metadata
          * @description Fetch a known video's preview, unless a saved one is still valid.
          */
-        post: operations["collect_video_metadata_api_reader_youtube_metadata__video_id__post"];
+        post: operations["collect_video_metadata_api_reader_youtube_videos__video_id__metadata_collect_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/reader/youtube/transcript/{video_id}": {
+    "/api/reader/youtube/videos/{video_id}/transcript": {
         parameters: {
             query?: never;
             header?: never;
@@ -387,13 +387,29 @@ export interface paths {
          * Read Video Transcript
          * @description A known video's saved captions. This never contacts YouTube.
          */
-        get: operations["read_video_transcript_api_reader_youtube_transcript__video_id__get"];
+        get: operations["read_video_transcript_api_reader_youtube_videos__video_id__transcript_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/youtube/videos/{video_id}/transcript/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         /**
          * Collect Video Transcript
          * @description Fetch a known video's captions, unless saved ones can be reused.
          */
-        post: operations["collect_video_transcript_api_reader_youtube_transcript__video_id__post"];
+        post: operations["collect_video_transcript_api_reader_youtube_videos__video_id__transcript_collect_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2288,7 +2304,7 @@ export interface operations {
             };
         };
     };
-    read_post_api_reader_post_get: {
+    read_post_api_reader_posts_detail_get: {
         parameters: {
             query: {
                 domain: string;
@@ -2405,7 +2421,7 @@ export interface operations {
             };
         };
     };
-    read_connection_api_reader_connection_get: {
+    read_connection_api_reader_connections_detail_get: {
         parameters: {
             query: {
                 domain: string;
@@ -2679,7 +2695,7 @@ export interface operations {
             };
         };
     };
-    collect_video_metadata_api_reader_youtube_metadata__video_id__post: {
+    collect_video_metadata_api_reader_youtube_videos__video_id__metadata_collect_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2714,7 +2730,7 @@ export interface operations {
             };
         };
     };
-    read_video_transcript_api_reader_youtube_transcript__video_id__get: {
+    read_video_transcript_api_reader_youtube_videos__video_id__transcript_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2745,7 +2761,7 @@ export interface operations {
             };
         };
     };
-    collect_video_transcript_api_reader_youtube_transcript__video_id__post: {
+    collect_video_transcript_api_reader_youtube_videos__video_id__transcript_collect_post: {
         parameters: {
             query?: never;
             header?: never;

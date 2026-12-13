@@ -86,7 +86,7 @@ async function mockReddit(
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const detail = posts.find(
           (post) => post.id === url.searchParams.get("id"),
         );

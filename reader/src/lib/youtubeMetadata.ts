@@ -12,7 +12,7 @@ export function collectYouTubeMetadata(
     );
 
   return apiPost(
-    "/api/reader/youtube/metadata/{video_id}",
+    "/api/reader/youtube/videos/{video_id}/metadata/collect",
     {},
     { params: { video_id: videoId } },
   );

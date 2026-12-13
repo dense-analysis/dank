@@ -61,7 +61,7 @@ src/dank/
       schemas.py         SourceBody, SourceOut, SourceListResponse
       deps.py            picks the repository; tests override it here
     posts/
-      router.py          GET /api/reader/posts, /post and /x/authors
+      router.py          GET /api/reader/posts, /posts/detail and /x/authors
       schemas.py         Query models; PostOut, PostDetailOut, XAuthorsResponse
       deps.py            picks the adapters; tests override them here
       service.py         PostService, ports PostStore, SearchEmbeddings, Clock
@@ -69,7 +69,7 @@ src/dank/
       clickhouse.py      ClickHousePostStore, over the reader helpers
       embeddings.py      CachedSearchEmbeddings: cache first, model in a thread
     connections/
-      router.py          GET /api/reader/connections and /connection
+      router.py          GET /api/reader/connections and /connections/detail
       schemas.py         Query models; ConnectionsResponse, ConnectionOut
       deps.py            picks the adapter; tests override it here
       service.py         ConnectionService, port ConnectionStore
@@ -145,6 +145,50 @@ adapter without I/O.
    are no module-level clients.
 10. **Fakes for external services.** See Testing.
 
+## Reader routes
+
+Keep new routes under `/api/reader`. Use plural collection names. A single
+URL-safe identifier belongs in the path, as in `/youtube/playlists/{playlist_id}`.
+For composite keys, use the collection's `/detail` route with query parameters.
+An article ID or a link target can itself contain slashes.
+
+| Resource | Collection | One item |
+| --- | --- | --- |
+| Posts | `GET /posts` | `GET /posts/detail?domain=example.org&id=123` |
+| Links | `GET /connections` | `GET /connections/detail` with `domain`, `id`, `target`, `kind` and any reference or capture identity |
+
+Use GET for saved data. POST to a collection creates a member, such as a
+refresh job. Give commands that contact a provider their own action path,
+as in [Collecting on demand](#collecting-on-demand).
+
+### Filters and pagination
+
+Use `q` for search text, `sort` for ordering and repeated keys for multi-value
+filters such as `domain`, `tag` and `category`. Reject unknown keys and repeated
+scalars in new query models. A detail lookup takes just its identity.
+
+Omit `cursor` on the first page. Pass the response's opaque `next_cursor` back
+as `cursor` with the same filters and ordering. Stop when it is null. Start
+over after changing the query. The whole-number `limit` starts at 1. OpenAPI
+publishes each route's default and maximum so clients can respect the
+different sizes of posts, grouped results and video listings.
+
+| Paged GET | Default | Maximum |
+| --- | ---: | ---: |
+| `/posts` | 30 | 100 |
+| `/x/authors`, `/youtube/channels` | 20 | 50 |
+| `/youtube` | 30 | 500 |
+| `/youtube/playlists`, `/youtube/playlists/{playlist_id}` | 30 | 100 |
+
+### Reader upgrades
+
+Release the server and reader together. Open tabs and installed readers
+can keep using `/post`, `/connection`, `/youtube/metadata/{video_id}` and
+`/youtube/transcript/{video_id}` until they reload. These compatibility
+routes stay outside OpenAPI so generated clients use the current paths.
+The old post route still ignores extra keys. Reloading requests the current
+HTML and its hashed scripts at the same article or feed URL.
+
 ## Errors
 
 Every error under `/api/` has the same body. `error` is a message the reader can
@@ -179,7 +223,10 @@ The 1 MiB limit matches aiohttp's default, which the API had before DEN-51.
 `BodyLimit` checks `Content-Length` before reading anything, then counts bytes
 as they arrive, so a chunked body or an understated length can't get past it.
 
-Validation errors use 400 rather than FastAPI's 422, as the reader expects.
+Both validation codes use 400. Use `invalid_request` for a malformed field
+or repeated scalar and `invalid_input` for a domain rule such as a cursor
+from another view. Keep a distinct code when a client can take a specific
+action, such as opening an existing source for `duplicate_source`.
 OpenAPI declares the envelope as every route's `default` response, in place of
 FastAPI's 422, so the reader's generated types know it.
 A route that needs resources but runs without the lifespan, such as a
@@ -221,8 +268,9 @@ before routing, so `%2F` is a slash too, and finds no route.
 
 ## Collecting on demand
 
-`POST /api/reader/youtube/metadata/{video_id}` and `/transcript/{video_id}` ask
-YouTube about one video that DANK already knows, then save the answer. Asking
+`GET /api/reader/youtube/videos/{video_id}/transcript` reads saved captions.
+Under that same video, `POST /metadata/collect` and `POST /transcript/collect`
+ask YouTube for data when needed and save the answer. Asking
 about an unknown ID fails before anything waits or connects. So that readers
 can't pile up behind a slow provider:
 

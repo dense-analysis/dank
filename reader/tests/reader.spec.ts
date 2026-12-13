@@ -87,7 +87,7 @@ async function mockReader(page: Page): Promise<MockReader> {
             total_posts: state.posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const post = state.posts.find(
           (item) =>
             item.domain === url.searchParams.get("domain") &&
@@ -586,7 +586,7 @@ test("opens source-specific deep links and returns to their filtered timeline", 
   expect(
     state.requests.some(
       (url) =>
-        url.pathname === "/api/reader/post" &&
+        url.pathname === "/api/reader/posts/detail" &&
         url.searchParams.get("domain") === "x.com",
     ),
   ).toBe(true);

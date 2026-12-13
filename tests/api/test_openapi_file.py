@@ -91,6 +91,65 @@ async def test_every_route_returns_a_strict_model(
         assert schemas[ref.rsplit("/", 1)[1]]["additionalProperties"] is False
 
 
+def test_only_canonical_reader_routes_are_advertised(
+    document: dict[str, Any],
+) -> None:
+    routes = {
+        path.removeprefix("/api/reader"): set(methods)
+        for path, methods in document["paths"].items()
+    }
+    video = "/youtube/videos/{video_id}"
+    assert routes["/posts/detail"] == {"get"}
+    assert routes["/connections/detail"] == {"get"}
+    assert routes[f"{video}/transcript"] == {"get"}
+    assert routes[f"{video}/transcript/collect"] == {"post"}
+    assert routes[f"{video}/metadata/collect"] == {"post"}
+    assert routes.keys().isdisjoint({
+        "/post", "/connection",
+        "/youtube/metadata/{video_id}", "/youtube/transcript/{video_id}",
+    })
+
+
+@pytest.mark.parametrize(("path", "default", "maximum"), [
+    ("/posts", 30, 100),
+    ("/x/authors", 20, 50),
+    ("/youtube", 30, 500),
+    ("/youtube/channels", 20, 50),
+    ("/youtube/playlists", 30, 100),
+    ("/youtube/playlists/{playlist_id}", 30, 100),
+])
+def test_openapi_describes_cursor_pagination(
+    document: dict[str, Any], path: str, default: int, maximum: int,
+) -> None:
+    operation = document["paths"][f"/api/reader{path}"]["get"]
+    params = {
+        item["name"]: item for item in operation["parameters"]
+        if item["in"] == "query"
+    }
+
+    assert not ({"page", "offset"} & params.keys())
+
+    for name in ("q", "cursor", "limit"):
+        assert not params[name]["required"]
+
+    for name in ("q", "cursor"):
+        assert params[name]["schema"]["type"] == "string"
+        assert params[name]["schema"]["default"] == ""
+
+    limit = params["limit"]["schema"]
+    assert limit["type"] == "integer"
+    assert limit["default"] == default
+    assert limit["minimum"] == 1
+    assert limit["maximum"] == maximum
+
+    response = operation["responses"]["200"]["content"]["application/json"]
+    name = response["schema"]["$ref"].rsplit("/", 1)[1]
+    page = document["components"]["schemas"][name]
+    assert "next_cursor" in page["required"]
+    options = page["properties"]["next_cursor"]["anyOf"]
+    assert {option["type"] for option in options} == {"string", "null"}
+
+
 def test_openapi_describes_connections(document: dict[str, Any]) -> None:
     schemas = document["components"]["schemas"]
 
@@ -108,7 +167,6 @@ def test_openapi_describes_filters_and_each_post_shape(
     parameters = {item["name"]: item for item in posts["parameters"]}
 
     assert parameters["domain"]["schema"]["type"] == "array"
-    assert parameters["limit"]["schema"]["maximum"] == 100
     assert parameters["mode"]["schema"]["enum"] == [
         "words", "meaning", "combined",
     ]

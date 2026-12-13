@@ -168,7 +168,7 @@ async function mockX(context: BrowserContext, posts = [grant]) {
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const id = new URL(route.request().url()).searchParams.get("id");
         const found = posts.find((post) => post.id === id);
 

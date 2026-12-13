@@ -86,7 +86,8 @@ async def read_youtube_playlist(
     return PlaylistResponse.model_validate(detail)
 
 
-@router.post("/metadata/{video_id}")
+@router.post("/metadata/{video_id}", include_in_schema=False)
+@router.post("/videos/{video_id}/metadata/collect")
 async def collect_video_metadata(
     video_id: VideoId, _body: CollectBody, service: VideoCaptureServiceDep,
 ) -> VideoMetadataOut:
@@ -96,7 +97,8 @@ async def collect_video_metadata(
     return VideoMetadataOut.model_validate(capture)
 
 
-@router.get("/transcript/{video_id}")
+@router.get("/transcript/{video_id}", include_in_schema=False)
+@router.get("/videos/{video_id}/transcript")
 async def read_video_transcript(
     video_id: VideoId, service: VideoCaptureServiceDep,
 ) -> VideoTranscriptOut:
@@ -106,7 +108,8 @@ async def read_video_transcript(
     return VideoTranscriptOut.model_validate(transcript)
 
 
-@router.post("/transcript/{video_id}")
+@router.post("/transcript/{video_id}", include_in_schema=False)
+@router.post("/videos/{video_id}/transcript/collect")
 async def collect_video_transcript(
     video_id: VideoId, _body: CollectBody, service: VideoCaptureServiceDep,
 ) -> VideoTranscriptOut:

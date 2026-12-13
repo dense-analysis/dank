@@ -35,7 +35,7 @@ it("looks up the exact archived source identity independently of graph limits", 
     reference_url: evidence.reference_url,
   });
   const url = new URL(fetch.mock.calls[0][0], "https://dank.test");
-  expect(url.pathname).toBe("/api/reader/connection");
+  expect(url.pathname).toBe("/api/reader/connections/detail");
   expect(url.searchParams.get("target")).toBe(target.url);
   expect(url.searchParams.get("reference_id")).toBe(target.id);
   expect(url.searchParams.get("observed_at")).toBe(target.saved);

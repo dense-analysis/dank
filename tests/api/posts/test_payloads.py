@@ -150,7 +150,7 @@ async def get_post(
     client: AsyncClient, domain: str, post_id: str,
 ) -> dict[str, Any]:
     response = await client.get(
-        f"/api/reader/post?domain={domain}&id={post_id}",
+        f"/api/reader/posts/detail?domain={domain}&id={post_id}",
     )
 
     assert response.status_code == 200

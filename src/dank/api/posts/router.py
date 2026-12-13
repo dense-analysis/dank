@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from dank.api.deps import single_values
 from dank.api.posts.deps import PostServiceDep
 from dank.api.posts.schemas import (
+    LegacyPostQuery,
     PostDetailOut,
     PostQuery,
     PostsQuery,
@@ -36,7 +37,11 @@ async def list_posts(
     return PostsResponse.from_page(page)
 
 
-@router.get("/post", response_model_exclude_unset=True)
+@router.get(
+    "/posts/detail",
+    dependencies=[Depends(single_values(PostQuery))],
+    response_model_exclude_unset=True,
+)
 async def read_post(
     query: Annotated[PostQuery, Query()], service: PostServiceDep,
 ) -> PostDetailOut:
@@ -44,6 +49,15 @@ async def read_post(
     payload = await service.detail(query.domain, query.id)
 
     return PostDetailOut.model_validate(payload)
+
+
+@router.get(
+    "/post", include_in_schema=False, response_model_exclude_unset=True,
+)
+async def legacy_post(
+    query: Annotated[LegacyPostQuery, Query()], service: PostServiceDep,
+) -> PostDetailOut:
+    return await read_post(query, service)
 
 
 @router.get(

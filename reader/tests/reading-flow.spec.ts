@@ -54,7 +54,7 @@ async function mockReader(context: BrowserContext) {
             total_posts: 2,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const found = posts.find(
           (post) => post.domain === url.searchParams.get("domain"),
         );

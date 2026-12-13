@@ -32,6 +32,11 @@ async def list_connections(
 
 @router.get(
     "/connection",
+    include_in_schema=False,
+    dependencies=[Depends(single_values(ConnectionQuery))],
+)
+@router.get(
+    "/connections/detail",
     dependencies=[Depends(single_values(ConnectionQuery))],
 )
 async def read_connection(
