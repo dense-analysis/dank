@@ -21,6 +21,7 @@ async def list_sources(
 
     return SourcesResponse.from_overview(
         overview, in_database=settings.sources_in_database,
+        ignored_toml_sources=settings.ignored_toml_sources,
     )
 
 

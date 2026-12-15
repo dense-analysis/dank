@@ -274,7 +274,7 @@ async function fixture(page: Page) {
       return route.fulfill({ json: { sources, total_posts: posts.length } });
     }
 
-    if (url.pathname.endsWith("/post")) {
+    if (url.pathname.endsWith("/posts/detail")) {
       return route.fulfill({
         json: posts.find(
           (post) =>

@@ -1,5 +1,6 @@
 """The Postgres source adapter against supplied SQLAlchemy driver results."""
 
+import asyncio
 import uuid
 from typing import NamedTuple
 from unittest.mock import MagicMock
@@ -180,3 +181,32 @@ async def test_a_row_this_code_cannot_read_fails_loudly(
 
     with pytest.raises(StoredSourceError):
         await storage.repository.list()
+
+
+async def test_restore_deletes_and_inserts_in_one_locked_transaction(
+    storage: SourceAdapterFixture,
+) -> None:
+    ordered = [source(2), source(1)]
+    await storage.repository.replace_all(ordered)
+
+    lock, delete, insert = storage.session.execute.await_args_list
+    assert lock.args[0].text == (
+        "LOCK TABLE sources IN SHARE ROW EXCLUSIVE MODE"
+    )
+    assert delete.args[0].is_delete
+    assert insert.args[0].is_insert
+    assert [row["id"] for row in insert.args[1]] == [s.id for s in ordered]
+    storage.sessions.begin.assert_called_once_with()
+
+
+async def test_interrupted_restore_exits_the_transaction_with_the_error(
+    storage: SourceAdapterFixture,
+) -> None:
+    interrupted = asyncio.CancelledError()
+    storage.session.execute.side_effect = [None, None, interrupted]
+
+    with pytest.raises(asyncio.CancelledError):
+        await storage.repository.replace_all([source()])
+
+    exit_call = storage.sessions.begin.return_value.__aexit__.await_args
+    assert exit_call.args[:2] == (asyncio.CancelledError, interrupted)

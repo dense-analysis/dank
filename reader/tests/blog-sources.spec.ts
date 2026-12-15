@@ -127,7 +127,7 @@ async function fixture(page: Page) {
       });
     }
 
-    if (url.pathname.endsWith("/post")) {
+    if (url.pathname.endsWith("/posts/detail")) {
       return route.fulfill({
         json: posts.find(
           (post) =>

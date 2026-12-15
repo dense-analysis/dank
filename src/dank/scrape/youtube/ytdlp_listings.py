@@ -8,6 +8,7 @@ import sys
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, aclosing
+from enum import StrEnum
 from functools import partial
 from typing import Any, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
@@ -50,8 +51,35 @@ from .ytdlp_worker import (
 LISTING_TIMEOUT_SECONDS = 90.0
 
 
+class ListingReason(StrEnum):
+    MISSING_TAB = "Requested channel tab is unavailable"
+    MISSING_CONTENT = "Missing listing content"
+    MISSING_CONTINUATION = "Missing browse continuation"
+    REPEATED_CONTINUATION = "Repeated listing continuation"
+    MISSING_HYPE = "No regional Hype Top 100 playlist found"
+    SIGNED_OUT = "Saved YouTube session is not signed in"
+    EXPIRED_SESSION = "Saved YouTube session expired"
+    REDIRECT = "Listing redirected to YouTube home"
+    EXTRACTOR = "YouTube extractor error"
+    COOLDOWN = "YouTube listing skipped during host cooldown"
+    RATE_LIMIT = "YouTube listing request rate limited"
+    WORKER_EXIT = "Listing worker exited before completing"
+    TIMEOUT = "YouTube listing timed out"
+    EMPTY = "No usable listing items"
+    PAGE_LIMIT = "page limit"
+    CARD_LIMIT = "playlist library card limit"
+    UNKNOWN = "Unclassified listing failure"
+
+
 class ListingFailure(RuntimeError):
-    pass
+    """Only approved reasons may cross the worker and reporting boundaries."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = (
+            ListingReason(reason) if reason in ListingReason
+            else ListingReason.UNKNOWN
+        )
+        super().__init__(self.reason.value)
 
 
 class ListingStopped(Exception):
@@ -69,8 +97,8 @@ async def _request_decision(
     try:
         if limiter is not None:
             await slot.enter_async_context(limiter.slot(url))
-    except HostCooldownError as error:
-        return str(error)
+    except HostCooldownError:
+        return ListingReason.COOLDOWN
 
     slot.enter_context(request_metrics())
 
@@ -157,7 +185,7 @@ class ListingWorker:
                 if event["event"] == "page":
                     await _send(process.stdin, stop)
 
-        raise ListingFailure("Listing worker exited before completing")
+        raise ListingFailure(ListingReason.WORKER_EXIT)
 
 
 async def collect_listing(
@@ -170,11 +198,14 @@ async def collect_listing(
 ) -> str:
     def event_received(event: dict[str, Any]) -> None:
         if event.get("event") == "warning":
-            if event["category"] in {
-                "expired_session", "feed_redirected_to_home",
-                "extractor_error",
-            }:
-                raise ListingFailure(str(event["category"]))
+            reason = {
+                "expired_session": ListingReason.EXPIRED_SESSION,
+                "feed_redirected_to_home": ListingReason.REDIRECT,
+                "extractor_error": ListingReason.EXTRACTOR,
+            }.get(event["category"])
+
+            if reason is not None:
+                raise ListingFailure(reason)
         else:
             consume(event)
 
@@ -214,7 +245,7 @@ def _initial_content(
         tab, _ = extractor._extract_tab_id_and_name(as_dict(selected))
 
         if tab != feed.tab and {tab, feed.tab} != {"posts", "community"}:
-            raise ListingFailure("Requested channel tab is unavailable")
+            raise ListingFailure(ListingReason.MISSING_TAB)
 
     if selected:
         return selected.get("content")
@@ -305,7 +336,7 @@ def _open_listing(
             emit({"event": "hype_fallback"})
 
         if playlist is None:
-            raise ListingFailure("No regional Hype Top 100 playlist found")
+            raise ListingFailure(ListingReason.MISSING_HYPE)
 
         url = youtube_feed_url(playlist)
         data, config = extractor._extract_data(
@@ -343,7 +374,7 @@ def _queue_continuations(
             pending.append((query, heading))
 
     if repeated and not pending:
-        raise ListingFailure("Repeated listing continuation")
+        raise ListingFailure(ListingReason.REPEATED_CONTINUATION)
 
 
 def _read_pages(
@@ -353,12 +384,12 @@ def _read_pages(
     url, data, config = _open_listing(extractor, feed, region)
 
     if feed.kind == "library" and config.get("LOGGED_IN") is not True:
-        raise ListingFailure("Saved YouTube session is not signed in")
+        raise ListingFailure(ListingReason.SIGNED_OUT)
 
     content = _initial_content(extractor, feed, data, url)
 
     if content is None:
-        raise ListingFailure("Missing listing content")
+        raise ListingFailure(ListingReason.MISSING_CONTENT)
 
     # Keep channel evidence and individual renderers below the worker line cap.
     emit({"event": "listing", "url": localized(url, region),
@@ -401,7 +432,7 @@ def _read_pages(
         content = _continuation_content(response)
 
         if content is None:
-            raise ListingFailure("Missing browse continuation")
+            raise ListingFailure(ListingReason.MISSING_CONTINUATION)
 
     return "page limit"
 
@@ -432,7 +463,7 @@ def _open_request(urlopen: Callable[[Any], Any], request: Any) -> Any:
         delay = retry_after_seconds(error.response.get_header("Retry-After"))
         emit({"event": "rate_limited", "delay": delay})
         error.close()
-        raise ListingFailure("YouTube listing request rate limited") from error
+        raise ListingFailure(ListingReason.RATE_LIMIT) from error
 
 
 def _collect_request(request: dict[str, Any]) -> str:
@@ -463,14 +494,18 @@ def _collect_request(request: dict[str, Any]) -> str:
 
 
 def _worker() -> None:
+    from yt_dlp.utils import YoutubeDLError  # type: ignore[import-untyped]
+
     while line := sys.stdin.readline():
         try:
             reason = _collect_request(json.loads(line))
             emit({"event": "done", "reason": reason})
         except ListingFailure as error:
             emit({"event": "error", "error_type": str(error)})
-        except Exception as error:
-            emit({"event": "error", "error_type": type(error).__name__})
+        except YoutubeDLError:
+            emit({"event": "error", "error_type": ListingReason.EXTRACTOR})
+        except Exception:
+            emit({"event": "error", "error_type": ListingReason.UNKNOWN})
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--worker"]:

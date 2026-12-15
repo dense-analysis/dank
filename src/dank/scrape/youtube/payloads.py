@@ -241,7 +241,7 @@ def _thumbnail(value: object) -> str:
     return urljoin(ORIGIN, str(largest["url"]))
 
 
-def _channel(renderer: dict[str, Any]) -> tuple[str, str, str]:
+def renderer_channel(renderer: dict[str, Any]) -> tuple[str, str, str]:
     byline = (
         renderer.get("ownerText")
         or renderer.get("shortBylineText")
@@ -287,7 +287,7 @@ def _channel(renderer: dict[str, Any]) -> tuple[str, str, str]:
     return "", text(byline), ""
 
 
-def _duration(renderer: dict[str, Any]) -> str:
+def renderer_duration(renderer: dict[str, Any]) -> str:
     if duration := text(renderer.get("lengthText")):
         return duration
 
@@ -399,7 +399,7 @@ def normalize_renderer(
     ):
         return None
 
-    channel_id, channel_name, channel_url = _channel(renderer)
+    channel_id, channel_name, channel_url = renderer_channel(renderer)
 
     if not channel_id and not channel_name:
         channel_id, channel_name, channel_url = channel
@@ -443,7 +443,7 @@ def normalize_renderer(
         "channel_name": channel_name,
         "channel_url": channel_url,
         "thumbnail_url": thumbnail,
-        "duration_text": _duration(renderer),
+        "duration_text": renderer_duration(renderer),
         "views_text": text(
             renderer.get("viewCountText")
             or renderer.get("shortViewCountText")

@@ -11,9 +11,11 @@ from fastapi import APIRouter
 from dank.api.deps import SettingsDep
 from dank.api.source_settings.deps import SourceRepositoryDep
 from dank.api.source_settings.schemas import (
+    SourceBackup,
     SourceBody,
     SourceListResponse,
     SourceOut,
+    SourceRestoreResult,
 )
 from dank.sources import service
 
@@ -29,6 +31,24 @@ async def list_saved_sources(
         "sources": await repository.list(),
         "in_database": settings.sources_in_database,
     })
+
+
+@router.get("/export")
+async def export_saved_sources(
+    repository: SourceRepositoryDep,
+) -> SourceBackup:
+    """Back up the ordered source table, including disabled sources."""
+    return SourceBackup.from_sources(await service.export_sources(repository))
+
+
+@router.post("/import")
+async def import_saved_sources(
+    body: SourceBackup, repository: SourceRepositoryDep,
+) -> SourceRestoreResult:
+    """Replace the whole source table in one transaction."""
+    imported = await service.restore_sources(body.records(), repository)
+
+    return SourceRestoreResult(imported=imported)
 
 
 @router.get("/{source_id}")

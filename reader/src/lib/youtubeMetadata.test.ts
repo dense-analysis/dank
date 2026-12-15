@@ -24,7 +24,7 @@ it("collects only a validated canonical video ID with explicit JSON intent", asy
   vi.stubGlobal("fetch", fetch);
   expect(await collectYouTubeMetadata("NnV_cWeoo5Q")).toEqual(captured);
   expect(fetch.mock.calls[0][0]).toBe(
-    "/api/reader/youtube/metadata/NnV_cWeoo5Q",
+    "/api/reader/youtube/videos/NnV_cWeoo5Q/metadata/collect",
   );
   const options = fetch.mock.calls[0][1] as RequestInit;
   expect(options.method).toBe("POST");

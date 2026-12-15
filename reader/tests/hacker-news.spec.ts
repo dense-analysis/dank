@@ -67,7 +67,7 @@ async function fixtures(page: Page, detail: Partial<HackerNewsPost> = {}) {
       });
       return;
     }
-    if (url.pathname.endsWith("/post")) {
+    if (url.pathname.endsWith("/posts/detail")) {
       const post =
         stories.find((item) => item.id === url.searchParams.get("id")) ??
         stories[0];

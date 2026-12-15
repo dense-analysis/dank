@@ -4,8 +4,8 @@ import type { ApiResponse, PathFor } from "../src/lib/api";
 type ListPath = Exclude<
   PathFor<"get">,
   | `${string}{${string}`
-  | "/api/reader/post"
-  | "/api/reader/connection"
+  | "/api/reader/posts/detail"
+  | "/api/reader/connections/detail"
   | "/api/reader/source-icon"
 >;
 
@@ -19,9 +19,11 @@ export const emptyResponses: { [P in ListPath]: ApiResponse<P> } = {
     total_posts: 0,
     blog_external_count: 0,
     in_database: false,
+    ignored_toml_sources: false,
   },
   "/api/reader/categories": { categories: [] },
   "/api/reader/source-settings": { sources: [], in_database: false },
+  "/api/reader/source-settings/export": { format: 1, sources: [] },
   "/api/reader/posts": { posts: [], next_cursor: null, limited: false },
   "/api/reader/x/authors": {
     authors: [],

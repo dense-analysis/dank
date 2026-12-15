@@ -83,6 +83,10 @@ def payload_object(value: object) -> dict[str, Any]:
     return cast(dict[str, Any], data) if isinstance(data, dict) else {}
 
 
+def _listing_array(value: object) -> list[object]:
+    return cast(list[object], value) if isinstance(value, list) else []
+
+
 def _listing_text(value: object) -> str:
     if isinstance(value, str):
         return value.strip()
@@ -93,14 +97,9 @@ def _listing_text(value: object) -> str:
         if isinstance(data.get(key), str):
             return str(data[key]).strip()
 
-    runs = data.get("runs")
-
-    if not isinstance(runs, list):
-        return ""
-
     return "".join(
         part
-        for run in cast(list[object], runs)
+        for run in _listing_array(data.get("runs"))
         if isinstance(part := payload_object(run).get("text"), str)
     ).strip()
 
@@ -145,6 +144,34 @@ def playlist_listing_labels(value: object) -> dict[str, str]:
     if not published:
         published = next((part for part in parts
                           if re.search(r"\bago\b", part, re.IGNORECASE)), "")
+
+    if lockup := payload_object(data.get("lockupViewModel")):
+        metadata = payload_object(
+            payload_object(lockup.get("metadata")).get(
+                "lockupMetadataViewModel",
+            ),
+        )
+        content = payload_object(
+            payload_object(metadata.get("metadata")).get(
+                "contentMetadataViewModel",
+            ),
+        )
+
+        for row in _listing_array(content.get("metadataRows")):
+            parts_in_row = _listing_array(
+                payload_object(row).get("metadataParts"),
+            )
+
+            for part in parts_in_row:
+                label = _listing_text(
+                    payload_object(part).get("accessibilityLabel"),
+                )
+                views = views or _view_label(label)
+
+                if not published and re.search(
+                    r"\bago\b", label, re.IGNORECASE,
+                ):
+                    published = label
 
     return {"views_text": views, "published_text": published}
 

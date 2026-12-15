@@ -114,7 +114,7 @@ async def test_scrub_keeps_saved_article_and_offers_youtube_playback(
         "asset_type": "youtube", "source": "rss", "local_path": str(path),
         "scraped_at": stamp,
     } for stamp in (before_cutoff, cutoff)])
-    url = f"/api/reader/post?domain={domain}&id={post_id}"
+    url = f"/api/reader/posts/detail?domain={domain}&id={post_id}"
     before = await client.get(url)
 
     assert before.status_code == 200

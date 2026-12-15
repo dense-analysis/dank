@@ -5,7 +5,8 @@ import datetime
 import logging
 import pathlib
 import re
-from collections.abc import Coroutine
+from collections import Counter, deque
+from collections.abc import AsyncIterator
 
 from dank.age import parse_age_window
 from dank.categories import category_embedding
@@ -19,6 +20,8 @@ from dank.training.decisions import AnswerError, CategoryScorer
 logger = logging.getLogger(__name__)
 # Bound title evidence consistently with the local embedding input.
 MAX_TITLE_CHARS = 512
+# Share the candidate buffer across the active domain streams.
+CANDIDATE_PAGE_SIZE = 250
 
 
 async def run_train(
@@ -84,30 +87,84 @@ async def _train_posts(
     since: datetime.datetime,
     limit: int,
 ) -> int:
-    trained = 0
-    cursor = ("", "")
+    page_size = max(1, CANDIDATE_PAGE_SIZE // len(domains))
+    streams = deque(
+        _domain_posts(client, domain, since=since, page_size=page_size)
+        for domain in domains
+    )
+    attempts: Counter[str] = Counter()
+    labelled: Counter[str] = Counter()
+    attempted = 0
 
-    while trained < limit:
+    while streams and attempted < limit:
+        batch: list[tuple[Post, tuple[float, ...]]] = []
+        seen: set[tuple[str, tuple[float, ...]]] = set()
+
+        for _ in range(min(config.concurrency, limit - attempted)):
+            if not streams:
+                break
+
+            stream = streams.popleft()
+            candidate = await anext(stream, None)
+
+            if candidate is None:
+                continue
+
+            streams.append(stream)
+            post, vector = candidate
+            key = (str(post.embedding_algorithm), vector)
+
+            if key not in seen:
+                seen.add(key)
+                batch.append((post, vector))
+
+        # Finish all writes before propagating a sibling's failure.
+        outcomes = await asyncio.gather(*(
+            _train_example(client, scorer, config, post, vector)
+            for post, vector in batch
+        ), return_exceptions=True)
+
+        for (post, _), outcome in zip(batch, outcomes, strict=True):
+            if isinstance(outcome, BaseException):
+                raise outcome
+
+            if outcome is not None:
+                attempted += 1
+                attempts[post.domain] += 1
+                labelled[post.domain] += int(outcome)
+
+    for domain in domains:
+        logger.info(
+            "Category training domain=%s attempted=%d labelled=%d",
+            domain, attempts[domain], labelled[domain],
+        )
+
+    logger.info("Category training complete posts=%d", attempted)
+
+    return attempted
+
+
+async def _domain_posts(
+    client: ClickHouseClient, domain: str, *,
+    since: datetime.datetime, page_size: int,
+) -> AsyncIterator[tuple[Post, tuple[float, ...]]]:
+    cursor: str | None = None
+
+    while True:
         result = await client.fetch_json(
             "SELECT domain, post_id, url, created_at, updated_at, source, "
             "author, title, html, title_embedding, categories, "
             "html_embedding, embedding_algorithm FROM posts FINAL "
-            "WHERE domain IN %(domains)s "
-            "AND updated_at >= %(since)s "
-            "AND (domain, post_id) > %(cursor)s "
-            "ORDER BY domain, post_id LIMIT %(page_size)s",
+            "WHERE domain = %(domain)s AND updated_at >= %(since)s "
+            "AND (%(cursor)s IS NULL OR post_id > %(cursor)s) "
+            "ORDER BY post_id LIMIT %(page_size)s",
             {
-                "domains": domains,
+                "domain": domain,
                 "since": since,
                 "cursor": cursor,
-                "page_size": 250,
+                "page_size": page_size,
             },
         )
-
-        if not result.rows:
-            break
-
-        posts: list[Post] = []
 
         for row in result.rows:
             created_at = parse_datetime(row["created_at"])
@@ -116,7 +173,7 @@ async def _train_posts(
             if created_at is None or updated_at is None:
                 raise ValueError("Training post has invalid timestamps")
 
-            posts.append(Post(
+            post = Post(
                 domain=row["domain"], post_id=row["post_id"], url=row["url"],
                 created_at=created_at, updated_at=updated_at,
                 source=row["source"], author=row["author"], title=row["title"],
@@ -128,57 +185,17 @@ async def _train_posts(
                     (name, confidence, similarity)
                     for name, confidence, similarity in row["categories"]
                 ),
-            ))
+            )
 
-        trained += await _train_page(
-            client, scorer, config, posts, limit=limit - trained,
-        )
-        last = result.rows[-1]
-        cursor = (str(last["domain"]), str(last["post_id"]))
+            vector = category_embedding(post)
 
-    logger.info("Category training complete posts=%d", trained)
+            if vector:
+                yield post, vector
 
-    return trained
+        if len(result.rows) < page_size:
+            return
 
-
-async def _train_page(
-    client: ClickHouseClient,
-    scorer: CategoryScorer,
-    config: CategorySettings,
-    rows: list[Post],
-    *,
-    limit: int,
-) -> int:
-    trained = 0
-    offset = 0
-
-    while offset < len(rows) and trained < limit:
-        size = min(config.concurrency, limit - trained)
-        batch = rows[offset : offset + size]
-        offset += size
-        pending: list[Coroutine[object, object, bool]] = []
-        seen: set[tuple[str, tuple[float, ...]]] = set()
-
-        for row in batch:
-            vector = category_embedding(row)
-            key = (str(row.embedding_algorithm), vector)
-
-            if not vector or key in seen:
-                continue
-
-            seen.add(key)
-            pending.append(_train_example(client, scorer, config, row, vector))
-
-        # Finish all writes before propagating a sibling's failure.
-        outcomes = await asyncio.gather(*pending, return_exceptions=True)
-
-        for outcome in outcomes:
-            if isinstance(outcome, BaseException):
-                raise outcome
-
-            trained += int(outcome)
-
-    return trained
+        cursor = str(result.rows[-1]["post_id"])
 
 
 async def _train_example(
@@ -187,7 +204,7 @@ async def _train_example(
     config: CategorySettings,
     row: Post,
     vector: tuple[float, ...],
-) -> bool:
+) -> bool | None:
     algorithm = str(row.embedding_algorithm)
     existing = await client.fetch_json(
         "SELECT DISTINCT category FROM category_training "
@@ -199,7 +216,7 @@ async def _train_example(
     missing = tuple(c for c in config.definitions if c.name not in known)
 
     if not missing:
-        return False
+        return None
 
     payload: PostTrainingData = {
         "url": row.url,
@@ -216,7 +233,8 @@ async def _train_example(
         )
 
         # Failed evidence still consumes budget, bounding work per invocation.
-        return True
+        return False
+
     rows = [
         {
             "embedding": list(vector),
@@ -231,4 +249,4 @@ async def _train_example(
     if rows:
         await client.insert_rows("category_training", rows)
 
-    return True
+    return bool(rows)

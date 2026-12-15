@@ -190,7 +190,7 @@ async function fixtures(
 
         return route.fulfill({ json: connections });
       }
-      case "/api/reader/post":
+      case "/api/reader/posts/detail":
         return route.fulfill({
           json: params.get("domain") === story.domain ? story : original,
         });
@@ -397,7 +397,7 @@ test("HN publisher previews highlight search terms without fetching each article
 }) => {
   const detailRequests: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/reader/post") {
+    if (new URL(request.url()).pathname === "/api/reader/posts/detail") {
       detailRequests.push(request.url());
     }
   });

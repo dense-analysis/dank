@@ -145,7 +145,7 @@ async function fixtures(context: BrowserContext) {
             total_posts: 4,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const found = posts.find(
           (post) =>
             post.id === url.searchParams.get("id") &&

@@ -185,7 +185,7 @@ async function mock(context: BrowserContext, posts: Post[], details = posts) {
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const detail = details.find(
           (p) => p.id === params.get("id") && p.domain === params.get("domain"),
         );

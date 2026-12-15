@@ -159,7 +159,7 @@ async function mockYouTube(
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const id = new URL(route.request().url()).searchParams.get("id");
         const detail = posts.find((item) => item.id === id);
 

@@ -148,7 +148,7 @@ async function mockConversation(context: BrowserContext, detail = post()) {
             total_posts: 1,
           },
         });
-      case "/api/reader/post":
+      case "/api/reader/posts/detail":
         await current.pause;
         return route.fulfill({ json: current.detail });
       case "/api/reader/posts": {

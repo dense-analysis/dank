@@ -68,6 +68,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/source-settings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Saved Sources
+         * @description Back up the ordered source table, including disabled sources.
+         */
+        get: operations["export_saved_sources_api_reader_source_settings_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/source-settings/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Saved Sources
+         * @description Replace the whole source table in one transaction.
+         */
+        post: operations["import_saved_sources_api_reader_source_settings_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/source-settings/{source_id}": {
         parameters: {
             query?: never;
@@ -112,7 +152,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reader/post": {
+    "/api/reader/posts/detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -123,7 +163,7 @@ export interface paths {
          * Read Post
          * @description One post, with its archived discussion.
          */
-        get: operations["read_post_api_reader_post_get"];
+        get: operations["read_post_api_reader_posts_detail_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -172,7 +212,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reader/connection": {
+    "/api/reader/connections/detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -183,7 +223,7 @@ export interface paths {
          * Read Connection
          * @description One saved link, found exactly even beyond a neighbourhood's limit.
          */
-        get: operations["read_connection_api_reader_connection_get"];
+        get: operations["read_connection_api_reader_connections_detail_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -316,7 +356,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reader/youtube/metadata/{video_id}": {
+    "/api/reader/youtube/videos/{video_id}/metadata/collect": {
         parameters: {
             query?: never;
             header?: never;
@@ -329,14 +369,14 @@ export interface paths {
          * Collect Video Metadata
          * @description Fetch a known video's preview, unless a saved one is still valid.
          */
-        post: operations["collect_video_metadata_api_reader_youtube_metadata__video_id__post"];
+        post: operations["collect_video_metadata_api_reader_youtube_videos__video_id__metadata_collect_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/reader/youtube/transcript/{video_id}": {
+    "/api/reader/youtube/videos/{video_id}/transcript": {
         parameters: {
             query?: never;
             header?: never;
@@ -347,13 +387,29 @@ export interface paths {
          * Read Video Transcript
          * @description A known video's saved captions. This never contacts YouTube.
          */
-        get: operations["read_video_transcript_api_reader_youtube_transcript__video_id__get"];
+        get: operations["read_video_transcript_api_reader_youtube_videos__video_id__transcript_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/youtube/videos/{video_id}/transcript/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         /**
          * Collect Video Transcript
          * @description Fetch a known video's captions, unless saved ones can be reused.
          */
-        post: operations["collect_video_transcript_api_reader_youtube_transcript__video_id__post"];
+        post: operations["collect_video_transcript_api_reader_youtube_videos__video_id__transcript_collect_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1296,6 +1352,19 @@ export interface components {
             feeds: components["schemas"]["SourceTargetModel"][] | null;
         };
         /**
+         * SourceBackup
+         * @description A portable, ordered snapshot of the Postgres sources.
+         */
+        SourceBackup: {
+            /**
+             * Format
+             * @constant
+             */
+            format: 1;
+            /** Sources */
+            sources: components["schemas"]["SourceOut"][];
+        };
+        /**
          * SourceBody
          * @description A whole source, without its ID.
          */
@@ -1344,6 +1413,11 @@ export interface components {
              */
             id: string;
         };
+        /** SourceRestoreResult */
+        SourceRestoreResult: {
+            /** Imported */
+            imported: number;
+        };
         /**
          * SourceTargetModel
          * @description An account handle or feed URL.
@@ -1364,6 +1438,8 @@ export interface components {
             blog_external_count: number;
             /** In Database */
             in_database: boolean;
+            /** Ignored Toml Sources */
+            ignored_toml_sources: boolean;
         };
         /** ThumbnailTitleOut */
         ThumbnailTitleOut: {
@@ -2049,6 +2125,68 @@ export interface operations {
             };
         };
     };
+    export_saved_sources_api_reader_source_settings_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceBackup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_saved_sources_api_reader_source_settings_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceBackup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceRestoreResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     read_saved_source_api_reader_source_settings__source_id__get: {
         parameters: {
             query?: never;
@@ -2166,7 +2304,7 @@ export interface operations {
             };
         };
     };
-    read_post_api_reader_post_get: {
+    read_post_api_reader_posts_detail_get: {
         parameters: {
             query: {
                 domain: string;
@@ -2283,7 +2421,7 @@ export interface operations {
             };
         };
     };
-    read_connection_api_reader_connection_get: {
+    read_connection_api_reader_connections_detail_get: {
         parameters: {
             query: {
                 domain: string;
@@ -2557,7 +2695,7 @@ export interface operations {
             };
         };
     };
-    collect_video_metadata_api_reader_youtube_metadata__video_id__post: {
+    collect_video_metadata_api_reader_youtube_videos__video_id__metadata_collect_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2592,7 +2730,7 @@ export interface operations {
             };
         };
     };
-    read_video_transcript_api_reader_youtube_transcript__video_id__get: {
+    read_video_transcript_api_reader_youtube_videos__video_id__transcript_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2623,7 +2761,7 @@ export interface operations {
             };
         };
     };
-    collect_video_transcript_api_reader_youtube_transcript__video_id__post: {
+    collect_video_transcript_api_reader_youtube_videos__video_id__transcript_collect_post: {
         parameters: {
             query?: never;
             header?: never;

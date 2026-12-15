@@ -136,7 +136,7 @@ async function mockMedia(page: Page) {
             total_posts: 3,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const id = new URL(route.request().url()).searchParams.get("id");
         const found = posts.find((post) => post.id === id);
 

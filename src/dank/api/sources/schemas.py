@@ -88,16 +88,19 @@ class SourcesResponse(ApiModel):
     # True while `sources_in_database` is on, so the reader knows to watch
     # the source list for edits.
     in_database: bool
+    ignored_toml_sources: bool
 
     @classmethod
     def from_overview(
-        cls, overview: Overview, *, in_database: bool,
+        cls, overview: Overview, *,
+        in_database: bool, ignored_toml_sources: bool,
     ) -> SourcesResponse:
         return cls(
             sources=[source_out(source) for source in overview.sources],
             total_posts=overview.total_posts,
             blog_external_count=overview.blog_external_count,
             in_database=in_database,
+            ignored_toml_sources=ignored_toml_sources,
         )
 
 

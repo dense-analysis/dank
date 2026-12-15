@@ -795,7 +795,7 @@ export function App() {
                   />
                 )
               ) : section === "settings" ? (
-                <ReaderSettings />
+                <ReaderSettings sources={sources.data} />
               ) : section === "sources" ? (
                 <>
                   {!editingSource && (

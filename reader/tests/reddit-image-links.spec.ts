@@ -62,7 +62,7 @@ async function mockImages(
             total_posts: 1,
           },
         });
-      case "/api/reader/post":
+      case "/api/reader/posts/detail":
         return route.fulfill({ json: savedGallery });
       case "/api/reader/posts":
         return route.fulfill({

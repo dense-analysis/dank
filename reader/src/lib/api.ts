@@ -235,7 +235,7 @@ export function fetchPost(
 ): Promise<Post> {
   const query = new URLSearchParams({ domain, id });
 
-  return apiGet("/api/reader/post", { query, signal });
+  return apiGet("/api/reader/posts/detail", { query, signal });
 }
 
 export async function fetchCategories(signal?: AbortSignal): Promise<string[]> {

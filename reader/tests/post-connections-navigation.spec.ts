@@ -170,7 +170,7 @@ async function fixtures(page: Page, missingComment = false) {
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const found = posts.find(
           (post) =>
             post.domain === params.get("domain") &&
@@ -202,7 +202,7 @@ async function fixtures(page: Page, missingComment = false) {
           json: { ...connections, context: requestedContext(params) },
         });
       }
-      case "/api/reader/connection":
+      case "/api/reader/connections/detail":
         return route.fulfill({ json: incomingConnection });
       case "/api/reader/posts":
         return route.fulfill({
