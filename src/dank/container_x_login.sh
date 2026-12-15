@@ -5,6 +5,9 @@ login_command=x-login
 if [[ ${1:-} == --youtube ]]; then
     login_command=youtube-login
     shift
+elif [[ ${1:-} == --reddit ]]; then
+    login_command=reddit-login
+    shift
 fi
 
 children=()
@@ -45,7 +48,7 @@ if [[ -z ${display_number:-} ]]; then
 fi
 export DISPLAY=:$display_number
 
-# Only the web client is published, on host loopback by make x-login.
+# Only the web client is published, on host loopback by the login launcher.
 x11vnc -display "$DISPLAY" -localhost -rfbport 5900 -forever -shared -nopw -quiet >>"$desktop_log" 2>&1 &
 children+=("$!")
 /usr/bin/websockify --web /usr/share/novnc 6080 localhost:5900 >>"$desktop_log" 2>&1 &

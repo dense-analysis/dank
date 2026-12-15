@@ -8,6 +8,11 @@ from typing import Literal, cast
 import zendriver
 from zendriver.core.connection import ProtocolException
 
+from dank.scrape.login import (
+    LoginRequiredError as LoginRequiredError,
+    LoginWindowClosed,
+)
+
 from .onepassword import (
     FIELD_STATE,
     PASSWORD_SELECTOR,
@@ -81,9 +86,10 @@ SESSION_STATE = r"""(() => {
         text.includes('performing security verification')) {
         return 'app_verification';
     }
-    if (loginRoute || verificationRoute || has(
-        'input[name="username_or_email"], a[href="/i/flow/login"], ' +
-        'a[href="/i/flow/signup"]')) {
+    if (loginRoute || verificationRoute || has(VERIFICATION_FIELDS) || has(
+        'input[name="username_or_email"], input[type="password"], ' +
+        'a[href^="/i/flow/login"], a[href="/login"], ' +
+        'a[href^="/i/flow/signup"]')) {
         const emailCode = /\bcheck your (?:e-?mail|inbox)\b/.test(text) ||
             /\be-?mailed you (?:a |the )?code\b/.test(text) ||
             /\bcode\b/.test(text) &&
@@ -111,9 +117,17 @@ SESSION_STATE = r"""(() => {
         }
         return 'login';
     }
-    return Boolean(document.querySelector(
-        '[data-testid=SideNav_AccountSwitcher_Button]') &&
-        document.querySelector('[data-testid=AppTabBar_Home_Link]'));
+    if (document.readyState !== 'complete' ||
+        has('[aria-modal="true"], dialog[open]')) return false;
+    if (has('[data-testid=SideNav_AccountSwitcher_Button]') &&
+        has('[data-testid=AppTabBar_Home_Link]')) return true;
+    // Newer X layouts omit both test IDs. Require independent signed-in
+    // controls in the navigation, never links in a public post.
+    const nav = ':is(header, nav, [role="navigation"], [role="banner"]) ';
+    return has(nav + 'a[href="/home"]') &&
+        has(nav + 'a[href="/notifications"]') &&
+        (has(nav + 'a[href="/compose/post"]') ||
+         has('[data-testid="tweetTextarea_0"][contenteditable="true"]'));
 })()""".replace("EMAIL_CODE_FIELDS", json.dumps(EMAIL_CODE_FIELDS)).replace(
     "EMAIL_ADDRESS_FIELDS", json.dumps(EMAIL_ADDRESS_FIELDS),
 ).replace("VERIFICATION_FIELDS", json.dumps(VERIFICATION_FIELDS))
@@ -142,10 +156,6 @@ WAIT_FOR_SESSION_STATE = """(ready, timeout) => new Promise(resolve => {
     check();
 })""".replace("SESSION_STATE", SESSION_STATE)
 SESSION_READY = "state => Boolean(state)"
-
-
-class LoginRequiredError(RuntimeError):
-    pass
 
 
 class AppVerificationRequiredError(LoginRequiredError):
@@ -186,7 +196,7 @@ async def wait_for_x_state(
 
     while True:
         if page.browser and page.browser.stopped is True:
-            raise LoginRequiredError("Browser closed during X sign-in.")
+            raise LoginWindowClosed("Browser closed during X sign-in.")
 
         remaining_ms = math.ceil(1000 * (expires - loop.time()))
 

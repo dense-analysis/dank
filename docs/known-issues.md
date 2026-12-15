@@ -993,6 +993,22 @@ Implementation: [content check](../reader/src/lib/article.ts),
 Coverage: [reader journeys](../reader/tests/reader.spec.ts) and
 [API tests](../tests/web/test_reader.py).
 
+## Browser sign-in checks
+
+On 2026-12-15, X showed Home, Notifications and the post composer while
+the older account switcher and Home test IDs were unavailable. This left
+sign-in waiting and caused a detached-tab traceback when the window closed.
+Login and collection now recognise either layout. Sign-in and verification
+prompts take precedence. A further layout change can still prevent detection.
+
+The X, Reddit and YouTube login commands close the interactive browser and
+verify the saved session in a fresh browser before reporting success. If the
+window disconnects, the command can verify the profile once without repeating
+credential entry. Wait for the current scrape to finish if the profile is busy.
+See the [synthetic browser checks](../tests/login_pages.py) and
+[session tests](../tests/scrape/test_login_verification.py). These checks
+cannot confirm that an individual account has access to specific content.
+
 ## Known source cases
 
 The configured source can differ from the publisher being fetched. For example,

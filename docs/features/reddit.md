@@ -11,6 +11,35 @@ templates and bounded top-level comment pages. A rendered post visit remains
 available when a document cannot provide a usable capture. Access restrictions
 remain visible as failures.
 
+## Sign in
+
+Public listings can work without a login. To use your account, run the
+command in the same mode as collection.
+
+**Native**
+
+```sh
+make reddit-login MODE=native
+```
+
+**Docker**
+
+```sh
+make reddit-login
+```
+
+Complete sign-in and any Reddit verification in the Chromium window or the
+local Docker browser link on port 6082. Leave the window open. DANK detects
+the signed-in account controls, closes the window and checks the saved
+profile in a fresh headless browser. Wait for **Reddit session verified**.
+There is no Terminal confirmation. A valid session is reused automatically.
+
+The command uses the collector's private `reddit-browser-profile`. If it is
+busy, let the other sign-in or collection finish and retry. Use
+`ARGS='--check-session'` to check the saved login without opening a visible
+window, or `ARGS='--timeout 1200'` to allow 20 minutes for sign-in. Signing in
+does not grant access to restricted communities.
+
 ## Configure
 
 The `sources` entries on this page are for

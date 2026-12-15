@@ -30,6 +30,11 @@ Async tests and fixtures reuse an event loop within each test module.
 The linter can fix files; inspect the resulting diff. Running Pyright directly
 also exposes its exit status.
 
+For sign-in changes, also run `make test-login-pages` with Chromium installed.
+This separate check runs the X and Reddit detection scripts on synthetic HTML
+in a temporary headless profile on `about:blank`. It needs no login, private
+configuration or source requests.
+
 ## Docker checks
 
 The runtime image omits test dependencies, test files and the checkout files

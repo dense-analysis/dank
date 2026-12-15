@@ -84,21 +84,32 @@ def _log(workspace: pathlib.Path, action: str = "scrape") -> pathlib.Path:
 
 
 @pytest.mark.parametrize("mode", ["native", "docker"])
+@pytest.mark.parametrize("site", ["x", "reddit"])
 def test_make_login_uses_same_service_without_archiving_browser_output(
-    workspace: pathlib.Path, mode: str,
+    workspace: pathlib.Path, mode: str, site: str,
 ) -> None:
     launcher = shlex.join([sys.executable, str(workspace / "launcher.py")])
+    options = ["--timeout", "30"]
+
+    if site == "x":
+        options.append("--manual")
+
     result = _capture(_start([
-        "make", "x-login", f"MODE={mode}", f"UV={launcher}",
-        f"COMPOSE={launcher}", "ARGS=--timeout 30 --manual",
+        "make", f"{site}-login", f"MODE={mode}", f"UV={launcher}",
+        f"COMPOSE={launcher}", f"ARGS={shlex.join(options)}",
     ], workspace))
     assert result.returncode == 0, result.stderr
-    args = ["run", "x-login", "--timeout", "30", "--manual"]
+    args = ["run", f"{site}-login", *options]
 
     if mode == "docker":
+        port = 6082 if site == "reddit" else 6080
         args = ["run", "--rm", "--no-deps", "-T", "-p",
-                "127.0.0.1:6080:6080", "dank", "dank-x-login",
-                "--timeout", "30", "--manual"]
+                f"127.0.0.1:{port}:6080", "dank", "dank-x-login"]
+
+        if site == "reddit":
+            args.append("--reddit")
+
+        args.extend(options)
 
     assert json.dumps(args) in result.stdout
     assert not (workspace / "logs").exists()

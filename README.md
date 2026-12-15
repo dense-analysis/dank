@@ -158,8 +158,9 @@ Make defaults to Docker. Add `MODE=native` to run an application command with
 | Target | Action |
 | --- | --- |
 | `make up` or `make web` | Start the Docker stack; native mode runs the viewer in the foreground |
-| `make x-login` | Sign in to X and save the session for collection |
-| `make youtube-login` | Save an optional, separate YouTube session |
+| `make x-login` | Sign in to [X](docs/features/x.md#sign-in) and verify the saved session |
+| `make reddit-login` | Sign in to [Reddit](docs/features/reddit.md#sign-in) and verify the saved session |
+| `make youtube-login` | Sign in to [YouTube](docs/features/youtube.md#google-account-and-1password) and verify the saved session |
 | `make youtube-compare` | Compare browser and yt-dlp recommendations |
 | `make scrape` | Collect configured sources; Docker adds `--headless` |
 | `make scrub` | Remove old raw captures and downloaded media; pass `ARGS='--age 30d --dry-run'` to preview |
@@ -179,6 +180,7 @@ Make defaults to Docker. Add `MODE=native` to run an application command with
 | `make sources-import` | Copy the sources in `config.toml` into Postgres; see [sources](docs/features/sources.md) |
 | `make openapi` | Regenerate `reader/openapi.json` and the reader's API types after changing a route or model; on the host |
 | `make test` | Run pytest on all available CPUs. Pass paths or options through `ARGS`. |
+| `make test-login-pages` | Check synthetic sign-in pages in a temporary Chromium profile on the host |
 | `make lint` | Run all linters, which can fix files; on the host |
 
 **Native**

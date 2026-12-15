@@ -133,9 +133,8 @@ async def test_login_reports_success_only_after_flushing_shared_profile(
     context.__aexit__ = AsyncMock(side_effect=closed)
     factory = MagicMock(return_value=context)
     monkeypatch.setattr(login_module, "BrowserSession", factory)
-    monkeypatch.setattr(
-        login_module, "check_x_session", AsyncMock(return_value=reused),
-    )
+    check = AsyncMock(side_effect=[reused, True])
+    monkeypatch.setattr(login_module, "check_x_session", check)
     credentials = login_module.LoginCredentials("fixture-user", "fixture-pass")
     load = AsyncMock(return_value=credentials)
     monkeypatch.setattr(login_module, "load_credentials", load)
@@ -173,14 +172,22 @@ async def test_login_reports_success_only_after_flushing_shared_profile(
             page, timeout_seconds=10, credentials=credentials,
         )
 
-    config = factory.call_args.args[0]
+    config = factory.call_args_list[0].args[0]
     assert config == BrowserConfig.from_settings(settings)
     assert not config.headless and not config.keep_open
     assert config.profile_dir == pathlib.Path("private-data/browser-profile")
-    browser.get.assert_awaited_once_with("about:blank")
+    assert browser.get.await_args_list[0].args == ("about:blank",)
     page.get.assert_awaited_once_with(X_HOME_URL)
     page.set_window_size.assert_awaited_once_with(width=1280, height=900)
-    context.__aexit__.assert_awaited_once()
+    if reused or outcome is None:
+        assert context.__aexit__.await_count == 2
+        assert factory.call_args_list[1].args[0] == config._replace(
+            headless=True,
+        )
+        assert browser.get.await_args_list[1].args == (X_HOME_URL,)
+        assert check.await_count == 2
+    else:
+        context.__aexit__.assert_awaited_once()
 
 
 @pytest.mark.parametrize("message", [

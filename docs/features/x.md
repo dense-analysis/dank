@@ -206,9 +206,13 @@ Use the clipboard panel in the sign-in view to paste into the remote browser.
 make x-login MODE=native
 ```
 
-This opens a local Chromium window to check the saved session. If it is valid,
-the command reports that it is reusing the session and closes the window.
-Otherwise, complete sign-in and verification when prompted.
+Complete sign-in and any verification in the Chromium window. For manual
+entry without credential autofill, add `ARGS='--manual'`. Leave the window
+open. DANK recognises the signed-in navigation, closes Chromium and reopens
+the same profile headlessly to confirm the session was saved. Wait for the
+success message. If the window closes early, DANK checks the saved session
+once without entering credentials again. You can also check it directly with
+`make x-login MODE=native ARGS='--check-session'`.
 
 Sign-in waits up to ten minutes. Use `ARGS='--timeout 1200'` for more time,
 or Ctrl+C to cancel. Native users can also run `uv run x-login --config PATH`.
@@ -228,9 +232,8 @@ view is available only on localhost and only while the command is running.
 Do not expose port 6080 to a network. An existing valid session is confirmed
 and reused automatically.
 
-Older `[x].username`, `[x].email`, `[x].password` and `[email]` settings are
-ignored. Remove them from existing configuration; DANK no longer submits
-passwords or polls your mailbox for codes.
+Manual sign-in skips optional credential autofill for that login command.
+Collection's existing sign-in recovery settings are independent.
 
 ## Run
 

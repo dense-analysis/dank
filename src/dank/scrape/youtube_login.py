@@ -6,13 +6,18 @@ import argparse
 import asyncio
 import json
 import math
-import signal
 import sys
 
 import zendriver
 from zendriver.core.connection import ProtocolException
 
 from dank.config import ConfigError, Settings, load_settings
+from dank.scrape.login import (
+    LoginRequiredError,
+    LoginWindowClosed,
+    check_for_disconnect,
+    verified_login,
+)
 from dank.scrape.youtube_google_login import (
     GoogleCredentialProvider,
     GoogleLoginError,
@@ -42,8 +47,17 @@ async def _session_state(page: zendriver.Tab) -> bool | str:
             "(loggedIn === false ? 'signed_out' : false);"
             "})()",
         )
-    except (ProtocolException, ConnectionError):
+    except ProtocolException as error:
         # Google sign-in navigations replace the page's execution context.
+        check_for_disconnect(error)
+
+        return False
+    except ConnectionError:
+        browser = getattr(page, "browser", None)
+
+        if browser and browser.stopped is True:
+            raise LoginWindowClosed("YouTube window closed.") from None
+
         return False
 
     return "signed_out" if state == "signed_out" else state is True
@@ -81,7 +95,11 @@ async def _ready_document(page: zendriver.Tab) -> float | None:
             "window.ytcfg?.get('LOGGED_IN') === true "
             "? performance.timeOrigin : null",
         )
-    except (ProtocolException, ConnectionError):
+    except ProtocolException as error:
+        check_for_disconnect(error)
+
+        return None
+    except ConnectionError:
         return None
 
     if (isinstance(marker, int | float) and not isinstance(marker, bool)
@@ -123,7 +141,11 @@ async def _finalize_session(page: zendriver.Tab) -> bool:
             await _settled_document(page, previous)
 
         return True
-    except (TimeoutError, ProtocolException, ConnectionError):
+    except ProtocolException as error:
+        check_for_disconnect(error)
+
+        return False
+    except TimeoutError:
         return False
 
 
@@ -149,15 +171,10 @@ async def _open_session(
         if existing is None and (check_only or automated):
             return False
 
-        if check_only or existing:
-            if existing:
-                await save_youtube_session_from_page(
-                    browser, page, session_path,
-                )
+        if check_only and not existing:
+            return False
 
-            return existing is True
-
-        if automated:
+        if not existing and automated:
             assert settings.youtube.onepassword is not None
             provider = GoogleCredentialProvider(
                 settings.youtube.onepassword, stdio=credentials_stdio,
@@ -172,35 +189,31 @@ async def _open_session(
                     "Google sign-in did not authenticate "
                     "a clean YouTube home.",
                 )
-
-            saved = await save_youtube_session_from_page(
-                browser, page, session_path,
+        elif not existing:
+            destination = (
+                "http://127.0.0.1:6081/vnc.html?autoconnect=1&resize=scale"
+                if remote_desktop else "the opened browser window"
+            )
+            print(
+                f"Sign in to YouTube in {destination}. Finish verification "
+                "and let the window close automatically.", flush=True,
             )
 
-            if not saved:
-                raise GoogleLoginError(
-                    "Could not save the authenticated YouTube session.",
-                )
+            if not await _wait_for_session(page, timeout_seconds):
+                return False
 
+            if not await _finalize_session(page):
+                return False
+
+        if await save_youtube_session_from_page(browser, page, session_path):
             return True
 
-        destination = (
-            "http://127.0.0.1:6081/vnc.html?autoconnect=1&resize=scale"
-            if remote_desktop else "the opened browser window"
-        )
-        print(
-            f"Sign in to YouTube in {destination}. "
-            "Complete any verification yourself.", flush=True,
-        )
+        if browser.stopped is True:
+            raise LoginWindowClosed("YouTube window closed before saving.")
 
-        if not await _wait_for_session(page, timeout_seconds):
-            return False
-
-        if not await _finalize_session(page):
-            return False
-
-        return await save_youtube_session_from_page(
-            browser, page, session_path,
+        raise LoginRequiredError(
+            "Could not save the YouTube session. Check profile permissions "
+            "and retry youtube-login.",
         )
 
 
@@ -209,43 +222,26 @@ async def sign_in(
     check_only: bool = False, remote_desktop: bool = False,
     manual: bool = False, credentials_stdio: bool = False,
 ) -> bool:
-    task = asyncio.current_task()
+    automated = settings.youtube.onepassword is not None and not manual
+    profile = (settings.youtube.profile_dir
+               or settings.data_dir / "youtube-browser-profile")
+    config = BrowserConfig.from_settings(settings)._replace(
+        profile_dir=profile, allow_browser_signin=False,
+        session_file=profile / "youtube-session.json",
+    )
 
-    if task is not None:
-        asyncio.get_running_loop().add_signal_handler(
-            signal.SIGTERM, task.cancel,
+    async def open_session(*, verify: bool) -> bool:
+        return await _open_session(
+            settings, config._replace(headless=verify or automated),
+            timeout_seconds=timeout_seconds, check_only=verify,
+            remote_desktop=remote_desktop and not verify,
+            manual=manual or verify,
+            credentials_stdio=credentials_stdio and not verify,
         )
 
-    automated = settings.youtube.onepassword is not None and not manual
-    config = BrowserConfig.from_settings(
-        settings, headless=check_only or automated,
-    )._replace(
-        profile_dir=(
-            settings.youtube.profile_dir
-            or settings.data_dir / "youtube-browser-profile"
-        ),
-    )
-    config = config._replace(
-        allow_browser_signin=False,
-        session_file=(config.profile_dir or settings.data_dir
-                      / "youtube-browser-profile") / "youtube-session.json",
-    )
-    valid = await _open_session(
-        settings, config, timeout_seconds=timeout_seconds,
-        check_only=check_only, remote_desktop=remote_desktop,
-        manual=manual, credentials_stdio=credentials_stdio,
-    )
-
-    if not valid or check_only:
-        return valid
-
-    # Chromium must flush the profile before a new browser proves persistence.
-    print("Verifying the saved YouTube session after reopening.", flush=True)
-    return await _open_session(
-        settings, config._replace(headless=True),
-        timeout_seconds=min(timeout_seconds, SESSION_CHECK_SECONDS),
-        check_only=True, remote_desktop=False, manual=True,
-        credentials_stdio=False,
+    return await verified_login(
+        "YouTube", open_session, check_only=check_only,
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -290,7 +286,10 @@ def main() -> None:
     except GoogleLoginError as error:
         print(str(error), file=sys.stderr)
         raise SystemExit(3) from None
-    except (ConfigError, OSError, BrowserProfileBusyError) as error:
+    except (LoginRequiredError, BrowserProfileBusyError) as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1) from None
+    except (ConfigError, OSError) as error:
         print(f"Could not open the YouTube session: {type(error).__name__}",
               file=sys.stderr)
         raise SystemExit(1) from None

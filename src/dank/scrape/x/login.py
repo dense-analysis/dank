@@ -3,12 +3,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import math
-import signal
 import sys
 
 import zendriver
 
 from dank.config import ConfigError, Settings, load_settings
+from dank.scrape.login import verified_login
 from dank.scrape.zendriver import (
     BrowserConfig,
     BrowserProfileBusyError,
@@ -36,36 +36,6 @@ SESSION_REUSED_MESSAGE = (
 SESSION_REQUIRED_EXIT_CODE = 3
 
 
-def cancel_on_termination() -> None:
-    task = asyncio.current_task()
-
-    if task is not None:
-        asyncio.get_running_loop().add_signal_handler(
-            signal.SIGTERM, task.cancel,
-        )
-
-
-async def check_saved_session(
-    settings: Settings, *, timeout_seconds: float,
-) -> bool:
-    cancel_on_termination()
-    print("Checking saved X session...", flush=True)
-
-    async with BrowserSession(
-        BrowserConfig.from_settings(settings, headless=True),
-    ) as session:
-        browser = await session.get_browser()
-        page = await browser.get(X_HOME_URL)
-        valid = await check_x_session(page, timeout_seconds=timeout_seconds)
-
-    if valid:
-        print(SESSION_REUSED_MESSAGE, flush=True)
-    else:
-        print("X sign-in is required.", flush=True)
-
-    return valid
-
-
 async def fit_login_window(page: zendriver.Tab) -> None:
     size = await page.evaluate(
         "[screen.availWidth, screen.availHeight]", return_by_value=True,
@@ -81,39 +51,64 @@ async def fit_login_window(page: zendriver.Tab) -> None:
 async def sign_in(
     settings: Settings, *, timeout_seconds: float,
     credentials: LoginCredentials | None = None, manual: bool = False,
-    remote_desktop: bool = False,
-) -> None:
-    cancel_on_termination()
-    config = BrowserConfig.from_settings(settings)
+    remote_desktop: bool = False, check_only: bool = False,
+) -> bool:
+    reused = check_only
+    check_timeout = min(timeout_seconds, SESSION_CHECK_TIMEOUT_SECONDS)
 
-    async with BrowserSession(config) as session:
-        if not remote_desktop:
-            print("Checking saved X session...", flush=True)
+    if not remote_desktop:
+        print("Checking saved X session...", flush=True)
 
-        browser = await session.get_browser()
-        page = await browser.get("about:blank")
-        await fit_login_window(page)
-        await page.get(X_HOME_URL)
-        reused = await check_x_session(
-            page,
-            timeout_seconds=min(
-                timeout_seconds, SESSION_CHECK_TIMEOUT_SECONDS,
-            ),
-        )
+    async def open_session(*, verify: bool) -> bool:
+        nonlocal reused
+        config = BrowserConfig.from_settings(settings, headless=verify)
 
-        if not reused:
+        async with BrowserSession(config) as session:
+            browser = await session.get_browser()
+
+            if verify:
+                return await check_x_session(
+                    await browser.get(X_HOME_URL),
+                    timeout_seconds=check_timeout,
+                )
+
+            page = await browser.get("about:blank")
+            await fit_login_window(page)
+            await page.get(X_HOME_URL)
+            reused = await check_x_session(page, timeout_seconds=check_timeout)
+
+            if reused:
+                return True
+
             await complete_sign_in(
                 page, settings, timeout_seconds=timeout_seconds,
                 credentials=credentials, manual=manual,
                 remote_desktop=remote_desktop,
             )
 
-    # Closing the browser flushes the profile before reporting success.
+            return True
+
+    if not await verified_login(
+        "X", open_session, check_only=check_only,
+        timeout_seconds=timeout_seconds,
+    ):
+        if check_only:
+            print("X sign-in is required.", flush=True)
+
+            return False
+
+        raise LoginRequiredError(
+            "X sign-in was not saved. Retry x-login and leave the window "
+            "open until it closes automatically.",
+        )
+
     print(
         SESSION_REUSED_MESSAGE if reused else
         "X sign-in complete. Session saved. You can now run make scrape.",
         flush=True,
     )
+
+    return True
 
 
 async def complete_sign_in(
@@ -130,7 +125,8 @@ async def complete_sign_in(
         )
     else:
         print(
-            "X sign-in is required. Complete it in the browser window.",
+            "Sign in to X and complete any verification. "
+            "The window will close automatically.",
             flush=True,
         )
 
@@ -170,7 +166,8 @@ def main() -> None:
         "--credentials-stdin", action="store_true", help=argparse.SUPPRESS,
     )
     parser.add_argument(
-        "--check-session", action="store_true", help=argparse.SUPPRESS,
+        "--check-session", action="store_true",
+        help="Check the saved profile without prompting for sign-in",
     )
     parser.add_argument(
         "--remote-desktop", action="store_true", help=argparse.SUPPRESS,
@@ -196,11 +193,8 @@ def main() -> None:
             return
 
         if args.check_session:
-            valid = asyncio.run(check_saved_session(
-                settings,
-                timeout_seconds=min(
-                    args.timeout, SESSION_CHECK_TIMEOUT_SECONDS,
-                ),
+            valid = asyncio.run(sign_in(
+                settings, timeout_seconds=args.timeout, check_only=True,
             ))
 
             if not valid:

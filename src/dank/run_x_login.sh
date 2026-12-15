@@ -4,8 +4,12 @@ set -euo pipefail
 export -n login_username login_password
 
 scrape=false
+login=x-login
 if [[ ${1:-} == --scrape ]]; then
     scrape=true
+    shift
+elif [[ ${1:-} == --reddit ]]; then
+    login=reddit-login
     shift
 fi
 
@@ -117,14 +121,14 @@ manual=false
 for argument in "$@"; do
     case "$argument" in
         --manual) manual=true ;;
-        --help|-h) exec "${compose[@]}" run --build --rm --no-deps -T dank x-login "$@" ;;
+        --help|-h|--check-session) exec "${compose[@]}" run --build --rm --no-deps -T dank "$login" "$@" ;;
     esac
 done
 
 # Build output stays separate from later references and credentials.
 "${compose[@]}" build dank >&2
 set +e
-"${compose[@]}" run --rm --no-deps -T dank x-login --check-session "$@"
+"${compose[@]}" run --rm --no-deps -T dank "$login" --check-session "$@"
 check_status=$?
 set -e
 case "$check_status" in
@@ -132,6 +136,10 @@ case "$check_status" in
     3) ;; # No signed-in session; continue to interactive login.
     *) exit "$check_status" ;;
 esac
+
+if [[ $login == reddit-login ]]; then
+    exec "${compose[@]}" run --rm --no-deps -T -p 127.0.0.1:6082:6080 dank dank-x-login --reddit "$@"
+fi
 
 run=("${compose[@]}" run --rm --no-deps -T -p 127.0.0.1:6080:6080 dank dank-x-login)
 if [[ $manual == true ]] || ! command -v op >/dev/null 2>&1; then

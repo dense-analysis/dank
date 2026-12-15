@@ -310,7 +310,13 @@ retrying passwords. Manual browser sign-in remains an explicit option:
 
 ```sh
 make youtube-login ARGS='--manual'
+make youtube-login MODE=native ARGS='--manual'
 ```
+
+Complete verification in the page and wait for **YouTube session verified**.
+The window closes automatically. If you close it first, DANK can check the
+saved session once without repeating the sign-in. To check it separately,
+use `ARGS='--check-session'` in the same mode as collection.
 
 Docker manual mode prints a local browser link on port 6081; native manual
 mode opens a local browser. Native and Docker profiles are separate, so use

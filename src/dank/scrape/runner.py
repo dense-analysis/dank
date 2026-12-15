@@ -596,7 +596,7 @@ async def _run_scrape(
         settings, headless=headless, keep_open=not headless,
     )
     reddit_config = browser_config._replace(
-        profile_dir=data_dir / "reddit-browser-profile",
+        profile_dir=settings.reddit_profile_dir,
     )
 
     async with ClickHouseClient(settings.clickhouse) as clickhouse_client:
@@ -824,10 +824,7 @@ async def _collect_with_history(
         # No await while claiming the next source from the shared iterator.
         for index, source in sources:
             session, profile_dir = {
-                "reddit.com": (
-                    reddit_session,
-                    settings.data_dir / "reddit-browser-profile",
-                ),
+                "reddit.com": (reddit_session, settings.reddit_profile_dir),
                 "youtube.com": (youtube_session, youtube_profile),
             }.get(source.domain, (
                 x_session, settings.data_dir / "browser-profile",

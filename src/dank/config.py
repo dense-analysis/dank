@@ -315,6 +315,10 @@ class Settings(NamedTuple):
     sources_in_database: bool = False
     account_schedule: AccountScheduleSettings = DEFAULT_ACCOUNT_SCHEDULE
 
+    @property
+    def reddit_profile_dir(self) -> pathlib.Path:
+        return self.data_dir / "reddit-browser-profile"
+
 
 def _as_dict(value: object) -> dict[str, Any] | None:
     if isinstance(value, dict):

@@ -15,6 +15,7 @@ RUN := $(COMPOSE) run --rm -T dank
 SCRAPE := bash src/dank/run_x_login.sh --scrape $(COMPOSE) --
 WEB := $(COMPOSE) up --build --wait
 X_LOGIN := bash src/dank/run_x_login.sh $(COMPOSE) --
+REDDIT_LOGIN := bash src/dank/run_x_login.sh --reddit $(COMPOSE) --
 YOUTUBE_LOGIN := python3 src/dank/run_youtube_login.py $(COMPOSE) --
 else ifeq ($(MODE),native)
 CONFIG_TEMPLATE := config.native.example.toml
@@ -22,12 +23,13 @@ RUN := $(UV) run
 SCRAPE := $(RUN) scrape
 WEB := $(RUN) web --no-reload
 X_LOGIN := $(RUN) x-login
+REDDIT_LOGIN := $(RUN) reddit-login
 YOUTUBE_LOGIN := $(RUN) youtube-login
 else
 $(error MODE must be docker or native)
 endif
 
-.PHONY: help config up web down logs scrape scrub process train query embed download-model x-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import openapi test lint
+.PHONY: help config up web down logs scrape scrub process train query embed download-model x-login reddit-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import openapi test test-login-pages lint
 
 help:
 	@printf '%s\n' \
@@ -37,8 +39,9 @@ help:
 		'  up, web         Start the viewer (Docker stack or native foreground)' \
 		'  scrape          Collect sources; save output under logs/scrape/' \
 		'  scrub           Remove old raw captures/media; pass ARGS="--age 30d"' \
-		'  x-login         Sign in to X and save the session for collection' \
-		'  youtube-login   Sign in to Google using 1Password' \
+		'  x-login         Sign in to X and verify the saved session' \
+		'  reddit-login    Sign in to Reddit and verify the saved session' \
+		'  youtube-login   Sign in to YouTube and verify the saved session' \
 		'  youtube-compare Compare browser and yt-dlp recommendations' \
 		'  process         Process posts/assets; save output under logs/process/' \
 		'  train           Label category examples with Decisions' \
@@ -59,6 +62,7 @@ help:
 		'  sources-import  Copy the sources in config.toml into Postgres' \
 		'  openapi         On the host: regenerate the API schema and the reader'\''s types' \
 		'  test            On the host: use all CPUs for pytest; pass paths or options through ARGS' \
+		'  test-login-pages  Check synthetic sign-in pages in local Chromium' \
 		'  lint            On the host: run all linters, which can fix files' \
 		'' \
 		'ARGS goes to the application command, or to Compose for Docker up/web.' \
@@ -86,6 +90,9 @@ scrub: config
 
 x-login: config
 	$(X_LOGIN) $(value ARGS)
+
+reddit-login: config
+	$(REDDIT_LOGIN) $(value ARGS)
 
 youtube-login: config
 	$(YOUTUBE_LOGIN) $(value ARGS)
@@ -174,6 +181,9 @@ openapi:
 
 test:
 	$(UV) run pytest $(if $(TEST_WORKERS),-n $(TEST_WORKERS)) $(value ARGS)
+
+test-login-pages:
+	$(UV) run python -m tests.login_pages
 
 lint:
 	./run-linters.sh
