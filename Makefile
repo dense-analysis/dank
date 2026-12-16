@@ -49,7 +49,7 @@ help:
 		'  process         Process posts/assets; save output under logs/process/' \
 		'  train           Label category examples with Decisions' \
 		'  query           Run clickhouse-query; pass -q and SQL through ARGS' \
-		'  archive         Save ClickHouse SQL, assets and logs as a ZIP under backups/' \
+		'  archive         Save ClickHouse Native data, assets and logs as a ZIP under backups/' \
 		'  embed           Run embed-text; pass quoted text through ARGS' \
 		'  download-model  Cache an embedding model' \
 		'  config          Create missing config.toml and postgres-password' \

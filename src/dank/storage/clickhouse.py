@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable, Iterable
 from types import TracebackType
 from typing import Any, BinaryIO, NamedTuple, cast
@@ -13,6 +14,12 @@ from clickhouse_connect.driver.binding import (
 
 from dank.config import ClickHouseSettings
 from dank.model import parse_datetime as parse_datetime
+
+# Bound memory even for very large tables. Native blocks may span reads.
+_STREAM_CHUNK = 1024**2
+# ClickHouse can append a late HTTP error in the last 16 KiB of a response.
+# https://clickhouse.com/docs/interfaces/http#http-response-codes-caveats
+_EXCEPTION_TAIL = 16 * 1024
 
 
 class QueryResult(NamedTuple):
@@ -107,41 +114,44 @@ class ClickHouseClient:
             column_names=column_names,
         )
 
-    async def stream_inserts(
+    async def stream_native(
         self, table: str, write: Callable[[bytes], None],
     ) -> None:
-        """Let ClickHouse serialize its own types, including arrays."""
-        # Bound each statement to avoid buffering thousands of HTML payloads.
-        # https://clickhouse.com/docs/reference/formats/SQLInsert
-        batch_rows = 100
+        """Copy ClickHouse's binary blocks without decoding individual rows."""
         client = self._ensure_client()
         stream = await client.raw_stream(  # type: ignore
-            f"SELECT * FROM {table}", fmt="SQLInsert",
+            f"SELECT * FROM {table}", fmt="Native",
             settings={
-                "output_format_sql_insert_table_name": table,
-                "output_format_sql_insert_max_batch_size": batch_rows,
                 "asterisk_include_alias_columns": 0,
                 "asterisk_include_materialized_columns": 0,
             },
         )
 
-        def copy_statements() -> None:
-            # A streaming HTTP response can contain a late server error.
-            prefix = f"INSERT INTO {table} ".encode()
+        def copy_blocks() -> None:
+            tail = b""
 
             with cast(BinaryIO, stream) as response:
-                for line in response:
-                    if line == b";\n":  # Empty table.
-                        continue
+                while chunk := response.read(_STREAM_CHUNK):
+                    write(chunk)
+                    tail = (tail + chunk[-_EXCEPTION_TAIL:])[-_EXCEPTION_TAIL:]
 
-                    if not (
-                        line.startswith(prefix) and line.endswith(b";\n")
-                    ):
-                        raise ValueError("Incomplete ClickHouse SQL export")
+            # Newer servers tag late exceptions. Older servers end the
+            # response with a plain-text exception and their version.
+            headers = getattr(stream, "headers", {})
+            tag = headers.get("X-ClickHouse-Exception-Tag")
 
-                    write(line)
+            if tag:
+                failed = b"__exception__\r\n" + tag.encode() in tail
+            else:
+                failed = re.search(
+                    rb"Code: \d+\. DB::Exception: .*\(version [^\n]+\)\s*\Z",
+                    tail, re.DOTALL,
+                ) is not None
 
-        await asyncio.to_thread(copy_statements)
+            if failed:
+                raise ValueError("Incomplete ClickHouse Native export")
+
+        await asyncio.to_thread(copy_blocks)
 
     async def _command(
         self,

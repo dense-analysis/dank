@@ -135,30 +135,20 @@ def _logs(settings: Settings) -> Iterator[tuple[pathlib.Path, str]]:
                 yield path, path.as_posix()
 
 
-def _write_sql(
-    settings: Settings, target: IO[bytes], progress: _Progress,
+def _write_database(
+    settings: Settings, archive: zipfile.ZipFile, progress: _Progress,
 ) -> None:
-    completed = total = size = 0
+    def open_data(member: str) -> IO[bytes]:
+        return archive.open(member, "w", force_zip64=True)
 
-    def report() -> None:
+    def report(done: int, total: int, size: int) -> None:
         progress.show(
-            "SQL", completed, total,
-            f"{completed}/{total} tables  {size / _MIB:.1f} MiB",
+            "Native", done, total,
+            f"{done}/{total} tables  {size / _MIB:.1f} MiB",
         )
 
-    def tables(done: int, count: int) -> None:
-        nonlocal completed, total
-        completed, total = done, count
-        report()
-
-    def write(statement: bytes) -> None:
-        nonlocal size
-        size += target.write(statement)
-
-        if completed < total:
-            report()
-
-    asyncio.run(dump_database(settings.clickhouse, write, on_tables=tables))
+    sql = asyncio.run(dump_database(settings.clickhouse, open_data, report))
+    archive.writestr("dank.sql", sql)
 
 
 def _write_assets(
@@ -185,17 +175,16 @@ def _pack_zip(
     settings: Settings, assets: pathlib.Path, output: pathlib.Path,
     progress: _Progress,
 ) -> None:
-    # Fast DEFLATE for text. The SQL size is unknown and can exceed 2 GiB.
+    # Fast DEFLATE for table data and logs. Media is already compressed.
     with zipfile.ZipFile(
         output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1,
     ) as archive:
-        # Collect the ZIP directory and byte total during the SQL dump.
+        # Collect the ZIP directory and byte total during the table export.
         # Only the main export writes ZIP entries.
         with ThreadPoolExecutor(max_workers=1) as pool:
             entries = pool.submit(list, _assets(assets))
 
-            with archive.open("dank.sql", "w", force_zip64=True) as target:
-                _write_sql(settings, target, progress)
+            _write_database(settings, archive, progress)
 
         _write_assets(archive, assets, entries.result(), progress)
         logs = list(_logs(settings))
@@ -249,7 +238,7 @@ class ArchiveError(RuntimeError):
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="archive",
-        description="Save ClickHouse SQL, assets and logs in a ZIP file.",
+        description="Save ClickHouse Native data, assets and logs as ZIP.",
     )
     parser.add_argument("--config", default="config.toml")
     args = parser.parse_args()
@@ -269,6 +258,6 @@ def main() -> None:
     print(f"Saved {path}")
     print(
         "Warning: Archives are not safe to share in most cases. "
-        "SQL and logs may contain credentials and private data.",
+        "Tables and logs may contain credentials and private data.",
         file=sys.stderr,
     )

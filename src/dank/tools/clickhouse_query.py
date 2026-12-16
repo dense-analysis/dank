@@ -5,7 +5,9 @@ import asyncio
 import re
 import sys
 from collections.abc import Callable
-from typing import Any, cast
+from contextlib import AbstractContextManager
+from typing import IO, Any, cast
+from urllib.parse import quote
 
 from clickhouse_connect.driver.binding import quote_identifier
 
@@ -157,10 +159,11 @@ async def _run_query(
 
 
 async def dump_database(
-    settings: ClickHouseSettings, write: Callable[[bytes], None],
-    *, on_tables: Callable[[int, int], None] | None = None,
-) -> None:
-    """Stream the configured database as SQL for a clean ClickHouse server."""
+    settings: ClickHouseSettings,
+    open_data: Callable[[str], AbstractContextManager[IO[bytes]]],
+    report: Callable[[int, int, int], None],
+) -> str:
+    """Stream one Native file per table and return the client restore SQL."""
     async with ClickHouseClient(settings, timeout_seconds=300) as client:
         objects = await client.fetch_json("""
             SELECT name, engine, create_table_query
@@ -173,16 +176,9 @@ async def dump_database(
             raise ValueError("No ClickHouse tables to export")
 
         database = quote_identifier(settings.database)
-        write(f"CREATE DATABASE {database};\nUSE {database};\n".encode())
-        views: list[bytes] = []
-        view_engines = {"View", "MaterializedView"}
-        total = sum(
-            row["engine"] not in view_engines for row in objects.rows
-        )
-        completed = 0
-
-        if on_tables:
-            on_tables(completed, total)
+        sql = [f"CREATE DATABASE {database};", f"USE {database};"]
+        tables: list[str] = []
+        views: list[str] = []
 
         for row in objects.rows:
             definition = row["create_table_query"]
@@ -190,23 +186,42 @@ async def dump_database(
             if not definition:
                 raise ValueError("Missing ClickHouse object definition")
 
-            ddl = f"{definition};\n".encode()
+            if row["engine"] in {"View", "MaterializedView"}:
+                views.append(f"{definition};")
+            else:
+                sql.append(f"{definition};")
+                tables.append(row["name"])
 
-            if row["engine"] in view_engines:
-                views.append(ddl)
-                continue
+        total = len(tables)
+        size = 0
+        report(0, total, size)
 
-            write(ddl)
-            await client.stream_inserts(quote_identifier(row["name"]), write)
-            completed += 1
+        for completed, name in enumerate(tables):
+            table = quote_identifier(name)
+            # A database identifier must never become a path or INFILE glob.
+            member = f"clickhouse/{quote(name, safe='')}.native"
+            start = size
 
-            if on_tables:
-                on_tables(completed, total)
+            with open_data(member) as target:
+                def write(chunk: bytes, done: int = completed) -> None:
+                    nonlocal size
+                    size += target.write(chunk)
+                    report(done, total, size)
+
+                await client.stream_native(table, write)
+
+            # An empty table may produce a zero-byte stream.
+            if size > start:
+                sql.append(
+                    f"INSERT INTO {table} FROM INFILE '{member}' "
+                    "FORMAT Native;",
+                )
+
+            report(completed + 1, total, size)
 
         # Restoring posts with the materialized views active would also
-        # populate youtube_links, which already has its own INSERTs.
-        for ddl in views:
-            write(ddl)
+        # populate youtube_links, which already has its own Native file.
+        return "\n".join([*sql, *views, ""])
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import stat
 import sys
 import zipfile
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest.mock import AsyncMock
 
 import clickhouse_connect
@@ -13,6 +14,8 @@ import pytest
 from dank.collection_lock import CollectionBusyError, collection_lock
 from dank.config import Settings, load_settings
 from dank.tools import archive
+
+NATIVE_DATA = b"\x01\x01\x05value\x06String\x04\x00\xff\n\r"
 
 
 @pytest.fixture
@@ -42,9 +45,7 @@ def driver(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
             ("posts", "MergeTree", "CREATE TABLE posts"),
         ],
     )
-    client.raw_stream.return_value = io.BytesIO(
-        b'INSERT INTO `posts` VALUES (\'{"sessionid":"private"}\');\n',
-    )
+    client.raw_stream.return_value = io.BytesIO(NATIVE_DATA)
     connect = AsyncMock(return_value=client)
     monkeypatch.setattr(clickhouse_connect, "get_async_client", connect)
 
@@ -83,7 +84,13 @@ def test_archive(
     assert options["username"] == "tester"
     assert options["password"] == "fixture-password"
     assert options["port"] == 18234
-    driver.return_value.raw_stream.assert_awaited_once()
+    driver.return_value.raw_stream.assert_awaited_once_with(
+        "SELECT * FROM `posts`", fmt="Native",
+        settings={
+            "asterisk_include_alias_columns": 0,
+            "asterisk_include_materialized_columns": 0,
+        },
+    )
     driver.return_value.close.assert_awaited_once()
 
     contents: dict[str, bytes] = {}
@@ -101,9 +108,11 @@ def test_archive(
         "dank.sql": (
             b"CREATE DATABASE `fixture`;\nUSE `fixture`;\n"
             b"CREATE TABLE posts;\n"
-            b'INSERT INTO `posts` VALUES (\'{"sessionid":"private"}\');\n'
+            b"INSERT INTO `posts` FROM INFILE 'clickhouse/posts.native' "
+            b"FORMAT Native;\n"
             b"CREATE MATERIALIZED VIEW links;\n"
         ),
+        "clickhouse/posts.native": NATIVE_DATA,
         "data/assets/image": b"media",
         "logs/custom.log": b"ok\nCookie: sessionid=private\n",
         "logs/custom.log.2026-01-01": b"old\n",
@@ -112,11 +121,41 @@ def test_archive(
     }
 
 
+def test_empty_table_has_schema_without_an_insert(
+    settings: Settings, driver: AsyncMock,
+) -> None:
+    driver.return_value.raw_stream.return_value = io.BytesIO()
+
+    with zipfile.ZipFile(archive.create_archive(settings)) as bundle:
+        assert bundle.read("clickhouse/posts.native") == b""
+        sql = bundle.read("dank.sql")
+        assert b"CREATE TABLE posts;" in sql
+        assert b"INSERT INTO" not in sql
+
+
+def test_tagged_exception_is_discarded(
+    settings: Settings, driver: AsyncMock,
+) -> None:
+    class Response(io.BytesIO):
+        headers: ClassVar[dict[str, str]] = {
+            "X-ClickHouse-Exception-Tag": "test-tag",
+        }
+
+    driver.return_value.raw_stream.return_value = Response(
+        NATIVE_DATA + b"\r\n__exception__\r\ntest-tag\r\n",
+    )
+
+    with pytest.raises(ValueError, match="Incomplete"):
+        archive.create_archive(settings)
+
+    assert not list(pathlib.Path("backups").iterdir())
+
+
 def test_partial_dump_is_discarded(
     settings: Settings, driver: AsyncMock,
 ) -> None:
     driver.return_value.raw_stream.return_value = io.BytesIO(
-        b"INSERT INTO `posts` VALUES (1);\nCode: 123. DB::Exception\n",
+        NATIVE_DATA + b"Code: 123. DB::Exception: failed (version 25.8)\n",
     )
 
     progress = _Terminal()
@@ -156,14 +195,16 @@ def test_live_progress_tracks_chunks_and_excludes_private_files(
     assert text.endswith("\n")
 
 
-def test_zip_cli_streams_without_staging_sql(
+def test_zip_cli_streams_without_staging_data(
     settings: Settings, driver: AsyncMock, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def stream(*args: object, **kwargs: object) -> io.BytesIO:
         assert not list(pathlib.Path("backups").rglob("dank.sql"))
 
-        return io.BytesIO(b"INSERT INTO `posts` VALUES (1);\n")
+        assert not list(pathlib.Path("backups").rglob("*.native"))
+
+        return io.BytesIO(NATIVE_DATA)
 
     driver.return_value.raw_stream.side_effect = stream
     monkeypatch.setattr(sys, "argv", ["archive"])
@@ -178,7 +219,7 @@ def test_zip_cli_streams_without_staging_sql(
     [output] = pathlib.Path("backups").glob("*.zip")
 
     with zipfile.ZipFile(output) as bundle:
-        assert b"VALUES (1)" in bundle.read("dank.sql")
+        assert bundle.read("clickhouse/posts.native") == NATIVE_DATA
 
 
 def test_busy_collection(settings: Settings, driver: AsyncMock) -> None:
