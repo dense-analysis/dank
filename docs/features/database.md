@@ -45,6 +45,36 @@ retaining processed posts and all other saved tables.
 See [scrape history](history.md) for run comparisons. History tables also require
 `FINAL` to resolve their running and final versions.
 
+## Archive data for testing
+
+Run `make archive` for Docker or `make archive MODE=native` (equivalently
+`uv run archive`) on the host. Rebuild an older Docker image with
+`make up` first. The command uses the ClickHouse connection, data directory
+and log path in `config.toml`. Python writes `backups/dank-<UTC>.tar.xz`
+using its standard library. Allow space for the uncompressed SQL while the
+archive is being built.
+
+Pause processing and training first. The command locks out collection and
+scrubbing, but reads each table separately. It includes the configured
+ClickHouse database, downloaded files under `data/assets/`, current and
+rotated application logs, and scrape and process run logs. Browser profiles,
+JSON sidecars, partial downloads, configuration and Postgres are excluded.
+
+**Review before sharing.** The exporter masks common session and credential
+fields in SQL and drops matching log lines. Raw payloads, signed URLs, search
+queries and personalized content can still contain private information.
+
+Extract into an empty directory and load into a ClickHouse instance where
+the source database name is unused.
+
+```sh
+tar -xJf /path/to/dank-20261216T165556960839Z.tar.xz
+clickhouse client --multiquery < dank.sql
+```
+
+The SQL preserves absolute asset paths. For reader testing, make the extracted
+assets available at the same path and set `storage.data_dir` accordingly.
+
 ## Query from the command line
 
 The query tool uses the ClickHouse connection in `config.toml`:
