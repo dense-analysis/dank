@@ -934,6 +934,230 @@
         }
       }
     },
+    "/api/reader/agent/search": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Search Posts",
+        "description": "Search collected evidence using bounded, typed filters.",
+        "operationId": "search_posts_api_reader_agent_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reader/agent/image": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Post Image",
+        "description": "A low-resolution preview of a saved post image.",
+        "operationId": "post_image_api_reader_agent_image_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostImage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reader/agent/chat": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Chat",
+        "description": "Start a reader conversation and return its SSE subscription ID.",
+        "operationId": "chat_api_reader_agent_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reader/agent/chat/{job_id}/events": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Chat Events",
+        "description": "Stream progress and answer snapshots, including the final state.",
+        "operationId": "chat_events_api_reader_agent_chat__job_id__events_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/ChatUpdate"
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reader/agent/briefing": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Read Briefing",
+        "description": "Most recent completed scheduled briefing, when history is enabled.",
+        "operationId": "read_briefing_api_reader_agent_briefing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestBriefing"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reader/connections": {
       "get": {
         "tags": [
@@ -1907,6 +2131,37 @@
         ],
         "title": "AllScope"
       },
+      "BriefingOut": {
+        "properties": {
+          "window_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window Start"
+          },
+          "window_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window End"
+          },
+          "markdown": {
+            "type": "string",
+            "title": "Markdown"
+          },
+          "html": {
+            "type": "string",
+            "title": "Html"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window_start",
+          "window_end",
+          "markdown",
+          "html"
+        ],
+        "title": "BriefingOut"
+      },
       "CapturedPostOut": {
         "properties": {
           "id": {
@@ -2119,6 +2374,111 @@
           "url"
         ],
         "title": "ChannelRefOut"
+      },
+      "ChatMessage": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 32768,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ChatMessage"
+      },
+      "ChatRequest": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "maxItems": 31,
+            "minItems": 1,
+            "title": "Messages"
+          },
+          "image_base64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 800000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Base64"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "title": "ChatRequest"
+      },
+      "ChatStarted": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ChatStarted"
+      },
+      "ChatUpdate": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "markdown": {
+            "type": "string",
+            "title": "Markdown"
+          },
+          "html": {
+            "type": "string",
+            "title": "Html",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "markdown"
+        ],
+        "title": "ChatUpdate"
       },
       "CollectBody": {
         "properties": {},
@@ -2774,6 +3134,54 @@
         ],
         "title": "ErrorBody"
       },
+      "EvidenceRow": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "post_id": {
+            "type": "string",
+            "title": "Post Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "post_id",
+          "url",
+          "title",
+          "timestamp",
+          "categories",
+          "excerpt"
+        ],
+        "title": "EvidenceRow"
+      },
       "FeedSourceOut": {
         "properties": {
           "domain": {
@@ -2856,6 +3264,10 @@
           "message"
         ],
         "title": "FieldError"
+      },
+      "FilterText": {
+        "type": "string",
+        "maxLength": 256
       },
       "FlairOut": {
         "properties": {
@@ -3206,6 +3618,52 @@
           "kind"
         ],
         "title": "HackerNewsScope"
+      },
+      "Identity": {
+        "type": "string",
+        "maxLength": 2048,
+        "minLength": 1
+      },
+      "ImageResult": {
+        "properties": {
+          "data_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data_url"
+        ],
+        "title": "ImageResult"
+      },
+      "LatestBriefing": {
+        "properties": {
+          "briefing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "briefing"
+        ],
+        "title": "LatestBriefing"
       },
       "LinkedPostOut": {
         "properties": {
@@ -3821,6 +4279,30 @@
         ],
         "title": "PostDetailOut"
       },
+      "PostImage": {
+        "properties": {
+          "domain": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "post_id": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "index": {
+            "type": "integer",
+            "maximum": 15.0,
+            "minimum": 0.0,
+            "title": "Index",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "domain",
+          "post_id"
+        ],
+        "title": "PostImage"
+      },
       "PostOut": {
         "properties": {
           "categories": {
@@ -4061,6 +4543,91 @@
           "post_id"
         ],
         "title": "PostScope"
+      },
+      "PostSearch": {
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "posts",
+              "captures"
+            ],
+            "title": "Dataset",
+            "description": "Final posts or original scraped captures.",
+            "default": "posts"
+          },
+          "query": {
+            "$ref": "#/components/schemas/FilterText",
+            "description": "Substring in title or body.",
+            "default": ""
+          },
+          "domain": {
+            "$ref": "#/components/schemas/FilterText",
+            "default": ""
+          },
+          "post_id": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Post Id",
+            "default": ""
+          },
+          "category": {
+            "$ref": "#/components/schemas/FilterText",
+            "description": "Exact saved post category.",
+            "default": ""
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "Inclusive ISO timestamp."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Exclusive ISO timestamp."
+          },
+          "per_domain": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": 0.0,
+            "title": "Per Domain",
+            "description": "Cap rows per domain for a balanced sample (0 disables).",
+            "default": 0
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 12
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PostSearch"
       },
       "PostTotalOut": {
         "properties": {
@@ -5014,6 +5581,35 @@
           "kind"
         ],
         "title": "RssScope"
+      },
+      "SearchPage": {
+        "properties": {
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRow"
+            },
+            "type": "array",
+            "title": "Posts"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "posts",
+          "next_offset"
+        ],
+        "title": "SearchPage"
       },
       "SourceAdapter": {
         "type": "string",

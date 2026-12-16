@@ -1,0 +1,141 @@
+.agent-chat {
+  max-width: 760px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.chat-welcome {
+  padding: clamp(28px, 6vw, 70px) 0 32px;
+}
+.chat-welcome > svg,
+.chat-speaker {
+  color: var(--green);
+}
+.chat-welcome h2 {
+  margin: 16px 0 20px;
+  font:
+    450 clamp(27px, 4vw, 42px) / 1.1 "Newsreader Variable",
+    Georgia,
+    serif;
+}
+.chat-prompts,
+.chat-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.page-grid:has(.agent-chat) .page-heading {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.chat-reset {
+  margin-block: 16px 20px;
+}
+.chat-question {
+  width: fit-content;
+  max-width: 90%;
+  margin: 8px 0 16px auto;
+  padding: 12px 16px;
+  border-radius: 14px 14px 3px 14px;
+  background: var(--selected);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-answer {
+  scroll-margin-top: 90px;
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin-bottom: 24px;
+}
+.chat-answer :is(p, h1, h2, h3, ul, ol, blockquote) {
+  margin: 0.65em 0;
+}
+.chat-answer a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+.chat-answer pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.chat-speaker,
+.chat-composer label {
+  font-size: 13px;
+  font-weight: 650;
+}
+.chat-composer {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.chat-composer:focus-within {
+  border-color: var(--green);
+}
+.chat-composer textarea {
+  width: 100%;
+  min-height: 68px;
+  margin: 6px 0 12px;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+}
+.chat-actions {
+  justify-content: space-between;
+}
+.chat-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 70%;
+  overflow-wrap: anywhere;
+}
+.chat-attachment img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+}
+.chat-pending,
+.chat-error {
+  margin: 12px 0;
+}
+.chat-pending {
+  color: var(--muted);
+}
+.chat-error {
+  color: #f4b6a8;
+}
+
+.chat-briefing {
+  border-block: 1px solid var(--line);
+}
+.chat-briefing summary {
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+.chat-briefing svg {
+  vertical-align: middle;
+  color: var(--green);
+  margin-inline: 4px;
+}
+.chat-briefing time {
+  display: inline-block;
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.chat-partial {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.chat-answer table {
+  display: block;
+  overflow-x: auto;
+}

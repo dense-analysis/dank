@@ -10,7 +10,7 @@ tables automatically. See [setup](../setup.md) for both modes.
 | Store | Holds |
 | --- | --- |
 | ClickHouse | Collected and processed content, and scrape history |
-| Postgres | App state people edit, which has to be exactly right: so far, [sources](sources.md), used once `sources_in_database` is on |
+| Postgres | [Sources](sources.md) when `sources_in_database` is on, plus [scheduled briefings and their pending alerts](agent.md) |
 | `storage.data_dir` | Downloaded media, browser profiles, reader refresh jobs and logs |
 | `config.toml` | Settings and the default `sources` list, used while `sources_in_database` is off |
 

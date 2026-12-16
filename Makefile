@@ -12,6 +12,7 @@ POSTGRES_ARGS := --username=dank --dbname=dank
 ifeq ($(MODE),docker)
 CONFIG_TEMPLATE := config.example.toml
 RUN := $(COMPOSE) run --rm -T dank
+BRIEFING := $(COMPOSE) exec -T dank briefing
 SCRAPE := bash src/dank/run_x_login.sh --scrape $(COMPOSE) --
 WEB := $(COMPOSE) up --build --wait
 X_LOGIN := bash src/dank/run_x_login.sh $(COMPOSE) --
@@ -19,6 +20,7 @@ YOUTUBE_LOGIN := python3 src/dank/run_youtube_login.py $(COMPOSE) --
 else ifeq ($(MODE),native)
 CONFIG_TEMPLATE := config.native.example.toml
 RUN := $(UV) run
+BRIEFING := $(RUN) briefing
 SCRAPE := $(RUN) scrape
 WEB := $(RUN) web --no-reload
 X_LOGIN := $(RUN) x-login
@@ -27,7 +29,7 @@ else
 $(error MODE must be docker or native)
 endif
 
-.PHONY: help config up web down logs scrape scrub process train query embed download-model x-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import openapi test lint
+.PHONY: help config up web down logs scrape scrub process train briefing query embed download-model x-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import openapi test lint
 
 help:
 	@printf '%s\n' \
@@ -41,6 +43,7 @@ help:
 		'  youtube-login   Sign in to Google using 1Password' \
 		'  youtube-compare Compare browser and yt-dlp recommendations' \
 		'  process         Process posts/assets; save output under logs/process/' \
+		'  briefing        Write a post briefing and deliver matching alerts' \
 		'  train           Label category examples with Decisions' \
 		'  query           Run clickhouse-query; pass -q and SQL through ARGS' \
 		'  embed           Run embed-text; pass quoted text through ARGS' \
@@ -95,6 +98,9 @@ youtube-compare: config
 
 process: config
 	@bash src/dank/run_logged.sh process $(MODE) $(RUN) process $(value ARGS)
+
+briefing: config
+	@$(BRIEFING) $(value ARGS)
 
 train: config
 	$(RUN) train $(value ARGS)

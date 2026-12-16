@@ -171,3 +171,15 @@ detail_timeout_seconds = "all"
 # [[categories.definitions]]
 # name = "software"
 # description = "Software development, programming tools and languages."
+
+# See docs/features/agent.md for model, search, alerts and scheduling.
+[agent]
+model = ""
+base_url = "https://api.openai.com/v1"
+# Use "codex_websocket" for the Codex Responses WebSocket v2 protocol.
+transport = "websocket"
+# api_key = ""
+# reasoning_effort = "low"
+# brave_api_key = ""
+reader_url = "http://127.0.0.1:8080"
+window_hours = 24

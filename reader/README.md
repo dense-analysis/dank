@@ -81,6 +81,11 @@ browser channel. No live collection is needed for the fixture tests.
 
 ## Behaviour
 
+**Ask DANK** opens a tab-local conversation with the research assistant.
+It shows live progress and answers over SSE. The latest scheduled briefing is
+available here when Postgres has a saved report. See
+[agent settings and alerts](../docs/features/agent.md).
+
 **Refresh** collects new content for the current view: All, a platform, selected
 sources or source tags, a Reddit community, X account, YouTube channel/feed, or
 an opened post. Search terms, dates, author, flair and reading filters only affect

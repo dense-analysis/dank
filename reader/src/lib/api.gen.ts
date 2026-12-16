@@ -152,6 +152,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reader/agent/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Posts
+         * @description Search collected evidence using bounded, typed filters.
+         */
+        post: operations["search_posts_api_reader_agent_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/agent/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Image
+         * @description A low-resolution preview of a saved post image.
+         */
+        post: operations["post_image_api_reader_agent_image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/agent/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat
+         * @description Start a reader conversation and return its SSE subscription ID.
+         */
+        post: operations["chat_api_reader_agent_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/agent/chat/{job_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Events
+         * @description Stream progress and answer snapshots, including the final state.
+         */
+        get: operations["chat_events_api_reader_agent_chat__job_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reader/agent/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Briefing
+         * @description Most recent completed scheduled briefing, when history is enabled.
+         */
+        get: operations["read_briefing_api_reader_agent_briefing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reader/connections": {
         parameters: {
             query?: never;
@@ -398,6 +498,23 @@ export interface components {
             /** Platforms */
             platforms?: ("rss" | "x" | "reddit" | "hacker_news" | "youtube")[] | null;
         };
+        /** BriefingOut */
+        BriefingOut: {
+            /**
+             * Window Start
+             * Format: date-time
+             */
+            window_start: string;
+            /**
+             * Window End
+             * Format: date-time
+             */
+            window_end: string;
+            /** Markdown */
+            markdown: string;
+            /** Html */
+            html: string;
+        };
         /** CapturedPostOut */
         CapturedPostOut: {
             /** Id */
@@ -465,6 +582,48 @@ export interface components {
             name: string;
             /** Url */
             url: string;
+        };
+        /** ChatMessage */
+        ChatMessage: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+        };
+        /** ChatRequest */
+        ChatRequest: {
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
+            /** Image Base64 */
+            image_base64?: string | null;
+        };
+        /** ChatStarted */
+        ChatStarted: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** ChatUpdate */
+        ChatUpdate: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "completed" | "failed";
+            /** Message */
+            message: string;
+            /** Markdown */
+            markdown: string;
+            /**
+             * Html
+             * @default
+             */
+            html: string;
         };
         /**
          * CollectBody
@@ -674,6 +833,26 @@ export interface components {
              */
             fields: components["schemas"]["FieldError"][];
         };
+        /** EvidenceRow */
+        EvidenceRow: {
+            /** Domain */
+            domain: string;
+            /** Post Id */
+            post_id: string;
+            /** Url */
+            url: string;
+            /** Title */
+            title: string;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Categories */
+            categories: string[];
+            /** Excerpt */
+            excerpt: string;
+        };
         /** FeedSourceOut */
         FeedSourceOut: {
             /** Domain */
@@ -703,6 +882,7 @@ export interface components {
             /** Message */
             message: string;
         };
+        FilterText: string;
         /** FlairOut */
         FlairOut: {
             /** Name */
@@ -796,6 +976,16 @@ export interface components {
              * @enum {string}
              */
             kind: "hacker_news";
+        };
+        Identity: string;
+        /** ImageResult */
+        ImageResult: {
+            /** Data Url */
+            data_url: string | null;
+        };
+        /** LatestBriefing */
+        LatestBriefing: {
+            briefing: components["schemas"]["BriefingOut"] | null;
         };
         /** LinkedPostOut */
         LinkedPostOut: {
@@ -976,6 +1166,16 @@ export interface components {
             reddit?: components["schemas"]["RedditDetailOut"] | null;
             hacker_news?: components["schemas"]["HackerNewsDetailOut"] | null;
         };
+        /** PostImage */
+        PostImage: {
+            domain: components["schemas"]["Identity"];
+            post_id: components["schemas"]["Identity"];
+            /**
+             * Index
+             * @default 0
+             */
+            index: number;
+        };
         /** PostOut */
         PostOut: {
             /** Categories */
@@ -1041,6 +1241,59 @@ export interface components {
             domain: string;
             /** Post Id */
             post_id: string;
+        };
+        /** PostSearch */
+        PostSearch: {
+            /**
+             * Dataset
+             * @description Final posts or original scraped captures.
+             * @default posts
+             * @enum {string}
+             */
+            dataset: "posts" | "captures";
+            /**
+             * @description Substring in title or body.
+             * @default
+             */
+            query: components["schemas"]["FilterText"];
+            /** @default  */
+            domain: components["schemas"]["FilterText"];
+            /**
+             * Post Id
+             * @default
+             */
+            post_id: string;
+            /**
+             * @description Exact saved post category.
+             * @default
+             */
+            category: components["schemas"]["FilterText"];
+            /**
+             * Start
+             * @description Inclusive ISO timestamp.
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Exclusive ISO timestamp.
+             */
+            end?: string | null;
+            /**
+             * Per Domain
+             * @description Cap rows per domain for a balanced sample (0 disables).
+             * @default 0
+             */
+            per_domain: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Limit
+             * @default 12
+             */
+            limit: number;
         };
         /** PostTotalOut */
         PostTotalOut: {
@@ -1283,6 +1536,13 @@ export interface components {
             kind: "rss";
             /** Blog Feed */
             blog_feed?: ("sources" | "external") | null;
+        };
+        /** SearchPage */
+        SearchPage: {
+            /** Posts */
+            posts: components["schemas"]["EvidenceRow"][];
+            /** Next Offset */
+            next_offset: number | null;
         };
         /**
          * SourceAdapter
@@ -2236,6 +2496,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["XAuthorsResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search_posts_api_reader_agent_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_image_api_reader_agent_image_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostImage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chat_api_reader_agent_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chat_events_api_reader_agent_chat__job_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    read_briefing_api_reader_agent_briefing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LatestBriefing"];
                 };
             };
             /** @description Error */

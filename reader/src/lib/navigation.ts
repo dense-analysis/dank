@@ -54,7 +54,10 @@ export function parseFilters(params: URLSearchParams): Filters {
   const before = params.get("before") ?? "";
   const section = sectionFromView(params.get("view"));
   const kind =
-    section === "sources" || section === "settings" || section === "youtube"
+    section === "sources" ||
+    section === "chat" ||
+    section === "settings" ||
+    section === "youtube"
       ? "all"
       : section;
 

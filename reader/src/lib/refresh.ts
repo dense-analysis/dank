@@ -39,7 +39,11 @@ export function refreshContext(params: URLSearchParams) {
   } else if (youtubeItem) {
     scope = { kind: "post", domain: "youtube.com", post_id: youtubeItem };
     label = "this YouTube item";
-  } else if (section === "settings" || section === "sources") {
+  } else if (
+    section === "chat" ||
+    section === "settings" ||
+    section === "sources"
+  ) {
     return null;
   } else if (section === "youtube") {
     const channel = params.get("channel");

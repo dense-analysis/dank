@@ -14,6 +14,7 @@ type ListPath = Exclude<
  * typed by the schema, so a spec mocks only the routes it is about.
  */
 export const emptyResponses: { [P in ListPath]: ApiResponse<P> } = {
+  "/api/reader/agent/briefing": { briefing: null },
   "/api/reader/sources": {
     sources: [],
     total_posts: 0,

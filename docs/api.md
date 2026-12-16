@@ -37,6 +37,9 @@ src/dank/
     model.py             Source, normalized(), compile_sources(), encoding
     service.py           get_source(), add_source(), update_source(),
                          import_settings(), port SourceRepository
+  agent/                 Research tools, model transports and scheduled briefings
+    web/router.py        Chat background tasks, SSE subscriptions and evidence routes
+    web/clickhouse.py    Read-only agent queries on posts, raw_posts and assets
   db/sources.py          PostgresSourceRepository
   api/
     app.py               create_app(): routers, error handlers, guard, headers

@@ -11,6 +11,7 @@ from typing import Any, NamedTuple, cast
 from urllib.parse import parse_qs, urlsplit
 
 from dank.age import parse_age_window
+from dank.agent.config import AgentSettings, parse_agent
 from dank.category_config import CategorySettings, parse_categories
 
 MEDIA_DOWNLOAD_TYPES = ("image", "audio", "video")
@@ -314,6 +315,7 @@ class Settings(NamedTuple):
     # the other, never both; see docs/features/sources.md.
     sources_in_database: bool = False
     account_schedule: AccountScheduleSettings = DEFAULT_ACCOUNT_SCHEDULE
+    agent: AgentSettings = AgentSettings()
 
 
 def _as_dict(value: object) -> dict[str, Any] | None:
@@ -1330,6 +1332,7 @@ def load_settings(path: str | pathlib.Path = "config.toml") -> Settings:
     )
 
     try:
+        agent_settings = parse_agent(data.get("agent", {}))
         category_settings = parse_categories(data.get("categories", {}))
     except ValueError as error:
         raise ConfigError(str(error)) from None
@@ -1361,6 +1364,7 @@ def load_settings(path: str | pathlib.Path = "config.toml") -> Settings:
         hacker_news=_parse_hacker_news_settings(data.get("hacker_news", {})),
         postgres=postgres_settings,
         categories=category_settings,
+        agent=agent_settings,
         sources_in_database=sources_in_database,
     )
 

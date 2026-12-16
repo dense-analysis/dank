@@ -2,6 +2,8 @@
 
 from fastapi import Depends, FastAPI
 
+from dank.agent.conversations import Conversations
+from dank.agent.web.router import router as agent_router
 from dank.api.body_limit import BodyLimit
 from dank.api.connections.router import router as connections_router
 from dank.api.errors import EXCEPTION_HANDLERS
@@ -42,11 +44,13 @@ def create_app(
         redirect_slashes=False,
     )
     # The last added runs first, so a 413 still gets ApiHeaders' headers.
+    app.state.conversations = Conversations()
     app.add_middleware(BodyLimit)
     app.add_middleware(ApiHeaders)
     app.include_router(sources_router)
     app.include_router(source_settings_router)
     app.include_router(posts_router)
+    app.include_router(agent_router)
     app.include_router(connections_router)
     app.include_router(refresh_router)
     app.include_router(youtube_router)

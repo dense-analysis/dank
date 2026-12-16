@@ -11,6 +11,7 @@ perception and evolving narratives.
 
 ## Features
 
+- [DANK chat and scheduled briefings](docs/features/agent.md) — ask about collected posts and deliver alerts from a scheduled summary.
 - [RSS and Atom feeds](docs/features/rss.md) — discover feeds and collect articles.
 - [X feeds](docs/features/x.md) — save For You recommendations and account posts.
 - [Reddit communities](docs/features/reddit.md) — collect ranked community posts.
@@ -164,6 +165,7 @@ Make defaults to Docker. Add `MODE=native` to run an application command with
 | `make scrape` | Collect configured sources; Docker adds `--headless` |
 | `make scrub` | Remove old raw captures and downloaded media; pass `ARGS='--age 30d --dry-run'` to preview |
 | `make process` | Process collected posts and assets |
+| `make briefing` | Write a Markdown briefing and deliver matching alerts; see [agent configuration](docs/features/agent.md) |
 | `make train` | Label category training examples with Decisions; see [categories](docs/features/categories.md) |
 | `make query` | Run `clickhouse-query` with arguments from `ARGS` |
 | `make embed` | Run `embed-text` with text from `ARGS` |

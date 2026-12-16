@@ -1,4 +1,11 @@
-import { Layers3, Rss, Settings2, Sparkles, X } from "lucide-react";
+import {
+  Layers3,
+  MessageCircle,
+  Rss,
+  Settings2,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { RedditCommunity, Section, Source, XAccount } from "../lib/types";
 import type { YouTubeSources } from "../lib/youtubeCollection";
@@ -173,6 +180,14 @@ export function Sidebar({
           select={() => select("youtube")}
           selectItem={selectYouTube}
         />
+        <button
+          type="button"
+          className={`nav-item ${section === "chat" ? "active" : ""}`}
+          aria-current={section === "chat" ? "page" : undefined}
+          onClick={() => select("chat")}
+        >
+          <MessageCircle size={19} /> Ask DANK
+        </button>
         <button
           type="button"
           className={`nav-item ${section === "sources" ? "active" : ""}`}

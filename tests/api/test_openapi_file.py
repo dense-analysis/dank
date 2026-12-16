@@ -81,9 +81,18 @@ async def test_every_route_returns_a_strict_model(
 
         assert path.startswith("/api/"), path
 
-        # The one route that isn't JSON. The reader only links to it.
+        # The icon is binary and the chat subscription streams JSON events.
         if path == "/api/reader/source-icon":
             assert set(success["content"]) == {"image/png"}
+
+            continue
+
+        if path == "/api/reader/agent/chat/{job_id}/events":
+            assert set(success["content"]) == {"text/event-stream"}
+            assert set(operation["responses"]["default"]["content"]) == {
+                "application/json",
+            }
+            assert schemas["ChatUpdate"]["additionalProperties"] is False
 
             continue
 

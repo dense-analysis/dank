@@ -21,6 +21,7 @@ export function sectionFromView(view: string | null): Section {
     case "youtube":
     case "hacker_news":
     case "sources":
+    case "chat":
     case "settings":
       return view;
     default:

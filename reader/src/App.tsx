@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AgentChat } from "./components/AgentChat";
 import { ArticleView } from "./components/ArticleView";
 import { CategoryFilters } from "./components/CategoryFilters";
 import { CollectionCount } from "./components/CollectionCount";
@@ -128,7 +129,10 @@ export function App() {
   }, [mobileOpen]);
   const section = sectionFromView(params.get("view"));
   const feedSection =
-    section !== "sources" && section !== "settings" && section !== "youtube";
+    section !== "chat" &&
+    section !== "sources" &&
+    section !== "settings" &&
+    section !== "youtube";
   const filters = parseFilters(params);
   const xAuthorsView =
     filters.kind === "x" &&
@@ -284,21 +288,23 @@ export function App() {
   const title =
     section === "youtube"
       ? youtubeTitle
-      : section === "settings"
-        ? "Settings"
-        : section === "sources"
-          ? "Sources"
-          : forYouContext
-            ? "For You"
-            : communityContext
-              ? `r/${communityName}`
-              : accountContext
-                ? accountHasName
-                  ? accountName
-                  : `@${accountHandle}`
-                : section === "stories"
-                  ? blogTitle
-                  : feedLabels[filters.kind];
+      : section === "chat"
+        ? "Ask DANK"
+        : section === "settings"
+          ? "Settings"
+          : section === "sources"
+            ? "Sources"
+            : forYouContext
+              ? "For You"
+              : communityContext
+                ? `r/${communityName}`
+                : accountContext
+                  ? accountHasName
+                    ? accountName
+                    : `@${accountHandle}`
+                  : section === "stories"
+                    ? blogTitle
+                    : feedLabels[filters.kind];
   const overviewPlatform =
     !accountContext &&
     !forYouContext &&
@@ -359,6 +365,7 @@ export function App() {
     const next = filterParams({
       ...nextFilters,
       kind:
+        nextView === "chat" ||
         nextView === "sources" ||
         nextView === "settings" ||
         nextView === "youtube"
@@ -718,7 +725,7 @@ export function App() {
         )}
         <div hidden={readingArticle}>
           <div
-            className={`page-grid ${section === "youtube" || mixedVideoDetail ? "youtube-page" : ""} ${section === "settings" ? "settings-page" : ""}`}
+            className={`page-grid ${section === "youtube" || mixedVideoDetail ? "youtube-page" : ""} ${section === "settings" || section === "chat" ? "settings-page" : ""}`}
           >
             <main
               id={readingArticle ? undefined : "main"}
@@ -794,6 +801,8 @@ export function App() {
                     }}
                   />
                 )
+              ) : section === "chat" ? (
+                <AgentChat />
               ) : section === "settings" ? (
                 <ReaderSettings />
               ) : section === "sources" ? (

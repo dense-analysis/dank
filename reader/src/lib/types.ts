@@ -68,7 +68,7 @@ export type FeedKind =
   | "hacker_news";
 export type FeedPlatform = Exclude<FeedKind, "all">;
 
-export type Section = FeedKind | "sources" | "settings";
+export type Section = FeedKind | "chat" | "sources" | "settings";
 
 export interface Filters {
   kind: FeedKind;
