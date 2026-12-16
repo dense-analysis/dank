@@ -4,9 +4,12 @@ import argparse
 import asyncio
 import re
 import sys
+from collections.abc import Callable
 from typing import Any, cast
 
-from dank.config import load_settings
+from clickhouse_connect.driver.binding import quote_identifier
+
+from dank.config import ClickHouseSettings, load_settings
 from dank.storage.clickhouse import ClickHouseClient
 
 WRITE_KEYWORDS = {
@@ -151,6 +154,46 @@ async def _run_query(
         else:
             # Handle the default case of printing row values.
             _print_rows(result.rows, full=full)
+
+
+async def dump_database(
+    settings: ClickHouseSettings, write: Callable[[bytes], None],
+) -> None:
+    """Stream the configured database as SQL for a clean ClickHouse server."""
+    async with ClickHouseClient(settings, timeout_seconds=300) as client:
+        objects = await client.fetch_json("""
+            SELECT name, engine, create_table_query
+            FROM system.tables
+            WHERE database = currentDatabase() AND NOT is_temporary
+            ORDER BY name
+        """)
+
+        if not objects.rows:
+            raise ValueError("No ClickHouse tables to export")
+
+        database = quote_identifier(settings.database)
+        write(f"CREATE DATABASE {database};\nUSE {database};\n".encode())
+        views: list[bytes] = []
+
+        for row in objects.rows:
+            definition = row["create_table_query"]
+
+            if not definition:
+                raise ValueError("Missing ClickHouse object definition")
+
+            ddl = f"{definition};\n".encode()
+
+            if row["engine"] in {"View", "MaterializedView"}:
+                views.append(ddl)
+                continue
+
+            write(ddl)
+            await client.stream_inserts(quote_identifier(row["name"]), write)
+
+        # Restoring posts with the materialized views active would also
+        # populate youtube_links, which already has its own INSERTs.
+        for ddl in views:
+            write(ddl)
 
 
 if __name__ == "__main__":

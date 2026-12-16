@@ -32,7 +32,7 @@ else
 $(error MODE must be docker or native)
 endif
 
-.PHONY: help config up web down logs scrape scrub process train query embed download-model x-login reddit-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import sources-export sources-restore copy-sources openapi test test-login-pages lint
+.PHONY: help config up web down logs scrape scrub process train query archive embed download-model x-login reddit-login youtube-login youtube-compare postgres-dump postgres-restore db-upgrade db-current db-create db-check db-diff db-atlas atlas sources-import sources-export sources-restore copy-sources openapi test test-login-pages lint
 
 help:
 	@printf '%s\n' \
@@ -49,6 +49,7 @@ help:
 		'  process         Process posts/assets; save output under logs/process/' \
 		'  train           Label category examples with Decisions' \
 		'  query           Run clickhouse-query; pass -q and SQL through ARGS' \
+		'  archive         Package ClickHouse SQL, assets and logs under backups/' \
 		'  embed           Run embed-text; pass quoted text through ARGS' \
 		'  download-model  Cache an embedding model' \
 		'  config          Create missing config.toml and postgres-password' \
@@ -114,6 +115,14 @@ train: config
 
 query: config
 	$(RUN) clickhouse-query $(value ARGS)
+
+archive:
+ifeq ($(MODE),docker)
+	@mkdir -p backups logs
+	$(COMPOSE) run --rm -T -v ./backups:/app/backups -v ./logs:/app/logs:ro dank archive $(value ARGS)
+else
+	$(RUN) archive $(value ARGS)
+endif
 
 embed: config
 	$(RUN) embed-text $(value ARGS)

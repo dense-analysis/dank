@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+import asyncio
+from collections.abc import Callable, Iterable
 from types import TracebackType
-from typing import Any, NamedTuple, cast
+from typing import Any, BinaryIO, NamedTuple, cast
 
 import clickhouse_connect
 from clickhouse_connect.driver.asyncclient import AsyncClient
@@ -105,6 +106,42 @@ class ClickHouseClient:
             values,
             column_names=column_names,
         )
+
+    async def stream_inserts(
+        self, table: str, write: Callable[[bytes], None],
+    ) -> None:
+        """Let ClickHouse serialize its own types, including arrays."""
+        # Bound each statement to avoid buffering thousands of HTML payloads.
+        # https://clickhouse.com/docs/reference/formats/SQLInsert
+        batch_rows = 100
+        client = self._ensure_client()
+        stream = await client.raw_stream(  # type: ignore
+            f"SELECT * FROM {table}", fmt="SQLInsert",
+            settings={
+                "output_format_sql_insert_table_name": table,
+                "output_format_sql_insert_max_batch_size": batch_rows,
+                "asterisk_include_alias_columns": 0,
+                "asterisk_include_materialized_columns": 0,
+            },
+        )
+
+        def copy_statements() -> None:
+            # A streaming HTTP response can contain a late server error.
+            prefix = f"INSERT INTO {table} ".encode()
+
+            with cast(BinaryIO, stream) as response:
+                for line in response:
+                    if line == b";\n":  # Empty table.
+                        continue
+
+                    if not (
+                        line.startswith(prefix) and line.endswith(b";\n")
+                    ):
+                        raise ValueError("Incomplete ClickHouse SQL export")
+
+                    write(line)
+
+        await asyncio.to_thread(copy_statements)
 
     async def _command(
         self,
