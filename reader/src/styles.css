@@ -99,7 +99,7 @@ input[type="checkbox"] {
   min-height: 100vh;
 }
 .sidebar {
-  width: 248px;
+  width: var(--sidebar-width);
   position: fixed;
   inset: 0 auto 0 0;
   background: #15181b;
@@ -109,6 +109,49 @@ input[type="checkbox"] {
   flex-direction: column;
   z-index: 20;
   overflow-y: auto;
+}
+/* Keep the scroll track inside the sidebar usable along the divider. */
+.sidebar-resizer {
+  position: fixed;
+  inset: 0 auto 0 calc(var(--sidebar-width) - 1px);
+  z-index: 21;
+  width: 10px;
+  margin: 0;
+  border: none;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  color: var(--muted);
+  outline: none;
+}
+.sidebar-resizer::after {
+  content: "";
+  box-sizing: border-box;
+  flex: none;
+  width: 18px;
+  height: 42px;
+  margin-left: -8px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle, currentColor 1px, transparent 1.5px) center / 5px
+    5px content-box,
+    var(--surface);
+  padding: 10px 3px;
+}
+.sidebar-resizer:is(:hover, :focus-visible, [data-dragging="true"]) {
+  color: var(--green);
+  box-shadow: inset 2px 0 var(--green);
+}
+.sidebar-resizer:is(:hover, :focus-visible, [data-dragging="true"])::after {
+  border-color: currentColor;
+  background-color: var(--selected);
+}
+.app-shell:has(.sidebar-resizer[data-dragging="true"]) {
+  user-select: none;
 }
 .brand {
   display: flex;
@@ -167,7 +210,7 @@ input[type="checkbox"] {
 
 .main-shell {
   --sticky-header-height: 0px;
-  margin-left: 248px;
+  margin-left: var(--sidebar-width);
 }
 .main-shell.collection-context {
   --sticky-header-height: 56px;
@@ -1495,12 +1538,8 @@ input[type="checkbox"] {
     padding: 0 42px;
   }
   .sidebar {
-    width: 216px;
     padding-left: 16px;
     padding-right: 16px;
-  }
-  .main-shell {
-    margin-left: 216px;
   }
   .topbar {
     padding: 0 42px;
@@ -1514,6 +1553,9 @@ input[type="checkbox"] {
   }
 }
 @media (max-width: 760px) {
+  .sidebar-resizer {
+    display: none;
+  }
   .sidebar {
     display: none;
     width: 260px;

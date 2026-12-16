@@ -226,6 +226,11 @@ Icons are captured on first display without re-collecting article content.
 **X** and **Reddit** each have their own feed and expandable sidebar list.
 Search, source filters and dates apply within the selected view.
 
+On desktop, drag the grip on the right edge of the sidebar to show longer
+names or give the feed more space. You can also focus the divider and use
+the left and right arrow keys. Double-click or press Enter to reset it.
+The browser remembers your width and temporarily limits it in narrow windows.
+
 Sidebar groups remember whether you expanded or collapsed them in this browser,
 including the nested Blogs and YouTube lists, across navigation and page refreshes.
 On phones, groups start collapsed except for the active feed. Navigation stays

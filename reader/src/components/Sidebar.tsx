@@ -67,7 +67,7 @@ export function Sidebar({
   }, [mobileOpen]);
 
   return (
-    <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
+    <div className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
       <div className="sidebar-header">
         <a className="brand" href="/" aria-label="DANK reader home">
           <span>DANK</span>
@@ -192,6 +192,6 @@ export function Sidebar({
           <Settings2 size={19} /> Settings
         </button>
       </div>
-    </aside>
+    </div>
   );
 }

@@ -6,14 +6,7 @@ import {
   Inbox,
   RefreshCw,
 } from "lucide-react";
-import {
-  type CSSProperties,
-  Fragment,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ArticleView } from "./components/ArticleView";
 import { CategoryFilters } from "./components/CategoryFilters";
 import { CollectionCount } from "./components/CollectionCount";
@@ -37,6 +30,7 @@ import {
 } from "./components/PostConnections";
 import { PostLinks } from "./components/PostLinks";
 import { ReaderSettings } from "./components/ReaderSettings";
+import { ReaderShell } from "./components/ReaderShell";
 import { RefreshStatus } from "./components/RefreshStatus";
 import { SaveSourceAction } from "./components/SaveSourceAction";
 import { Sidebar } from "./components/Sidebar";
@@ -47,7 +41,6 @@ import { XPostCard } from "./components/XPostCard";
 import { YouTubeCollection } from "./components/YouTubeCollection";
 import { YouTubePostCard } from "./components/YouTubePostCard";
 import { useLocation } from "./hooks/useLocation";
-import { useReaderPreferences } from "./hooks/useReaderPreferences";
 import { useReadPosts } from "./hooks/useReadPosts";
 import { useRefresh } from "./hooks/useRefresh";
 import { useSourceChanges } from "./hooks/useSourceChanges";
@@ -72,7 +65,6 @@ import {
   type PostConnectionTarget,
 } from "./lib/postConnections";
 import type { ConnectionDirection } from "./lib/postConnectionsGraph";
-import { readingFonts } from "./lib/preferences";
 import {
   parseReferenceTarget,
   referenceParams,
@@ -111,7 +103,6 @@ export function App() {
   const connectionsMode = params.get("connections");
   const connectionsDirection = params.get("connections_direction");
   const { read, markRead, storageError } = useReadPosts();
-  const { preferences } = useReaderPreferences();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -516,32 +507,22 @@ export function App() {
   );
 
   return (
-    <div
-      className="app-shell"
-      data-fit-image-previews={preferences.fitImagePreviews}
-      data-fit-video-previews={preferences.fitVideoPreviews}
-      style={
-        {
-          "--reading-font": readingFonts[preferences.font].family,
-          "--reading-size": `${preferences.fontSize}px`,
-        } as CSSProperties
+    <ReaderShell
+      navigation={
+        mobileOpen ? (
+          <Modal
+            label="Navigation"
+            onClose={() => setMobileOpen(false)}
+            className="navigation-dialog"
+            dismissOnBackdrop
+          >
+            {sidebar}
+          </Modal>
+        ) : (
+          sidebar
+        )
       }
     >
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      {mobileOpen ? (
-        <Modal
-          label="Navigation"
-          onClose={() => setMobileOpen(false)}
-          className="navigation-dialog"
-          dismissOnBackdrop
-        >
-          {sidebar}
-        </Modal>
-      ) : (
-        sidebar
-      )}
       <div
         className={`main-shell ${section === "youtube" ? "youtube-shell" : ""} ${collectionContext ? "collection-context" : ""}`}
       >
@@ -1109,7 +1090,7 @@ export function App() {
           </div>
         </div>
       </div>
-    </div>
+    </ReaderShell>
   );
 }
 
