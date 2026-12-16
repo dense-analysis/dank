@@ -3,7 +3,7 @@ import io
 import pathlib
 import stat
 import sys
-import tarfile
+import zipfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -74,6 +74,7 @@ def test_archive(
         (directory / "one.log").write_text("run\nauth_token=private\n")
 
     output = archive.create_archive(settings)
+    assert output.suffix == ".zip"
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
     assert list(output.parent.iterdir()) == [output]
     assert driver.await_args is not None
@@ -85,13 +86,16 @@ def test_archive(
     driver.return_value.raw_stream.assert_awaited_once()
     driver.return_value.close.assert_awaited_once()
 
-    with tarfile.open(output, "r:xz") as bundle:
-        contents: dict[str, bytes] = {}
+    contents: dict[str, bytes] = {}
 
-        for member in bundle:
-            source = bundle.extractfile(member)
-            assert source is not None
-            contents[member.name] = source.read()
+    with zipfile.ZipFile(output) as bundle:
+        for entry in bundle.infolist():
+            contents[entry.filename] = bundle.read(entry)
+            assert entry.compress_type == (
+                zipfile.ZIP_STORED
+                if entry.filename.startswith("data/assets/")
+                else zipfile.ZIP_DEFLATED
+            )
 
     assert contents == {
         "dank.sql": (
@@ -133,6 +137,23 @@ def test_partial_dump_is_discarded(
         archive.create_archive(settings)
 
     assert not list(pathlib.Path("backups").iterdir())
+
+
+def test_zip_cli_streams_without_staging_sql(
+    settings: Settings, driver: AsyncMock, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stream(*args: object, **kwargs: object) -> io.BytesIO:
+        assert not list(pathlib.Path("backups").rglob("dank.sql"))
+
+        return io.BytesIO(b"INSERT INTO `posts` VALUES (1);\n")
+
+    driver.return_value.raw_stream.side_effect = stream
+    monkeypatch.setattr(sys, "argv", ["archive"])
+    archive.main()
+    [output] = pathlib.Path("backups").glob("*.zip")
+
+    with zipfile.ZipFile(output) as bundle:
+        assert b"VALUES (1)" in bundle.read("dank.sql")
 
 
 def test_busy_collection(settings: Settings, driver: AsyncMock) -> None:

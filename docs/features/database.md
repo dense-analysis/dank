@@ -50,9 +50,10 @@ See [scrape history](history.md) for run comparisons. History tables also requir
 Run `make archive` for Docker or `make archive MODE=native` (equivalently
 `uv run archive`) on the host. Rebuild an older Docker image with
 `make up` first. The command uses the ClickHouse connection, data directory
-and log path in `config.toml`. Python writes `backups/dank-<UTC>.tar.xz`
-using its standard library. Allow space for the uncompressed SQL while the
-archive is being built.
+and log path in `config.toml`. Python streams SQL and filtered logs directly
+into a ZIP file with fast DEFLATE compression. Media files are stored without
+recompression. Allow space for the media plus the compressed SQL and logs.
+The completed file appears at `backups/dank-<UTC>.zip`.
 
 Pause processing and training first. The command locks out collection and
 scrubbing, but reads each table separately. It includes the configured
@@ -68,7 +69,7 @@ Extract into an empty directory and load into a ClickHouse instance where
 the source database name is unused.
 
 ```sh
-tar -xJf /path/to/dank-20261216T165556960839Z.tar.xz
+python3 -m zipfile -e /path/to/dank-20261216T165556960839Z.zip .
 clickhouse client --multiquery < dank.sql
 ```
 
