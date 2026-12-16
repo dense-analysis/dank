@@ -102,7 +102,7 @@ async function mockDetails(
             total_posts: items.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const detail = items.find((item) => item.id === params.get("id"));
 
         return detail ? route.fulfill({ json: detail }) : fulfillEmpty(route);

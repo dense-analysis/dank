@@ -29,7 +29,7 @@ export async function fetchReferenceEvidence(
   let evidence: PostConnectionEvidence;
 
   try {
-    ({ evidence } = await apiGet("/api/reader/connection", {
+    ({ evidence } = await apiGet("/api/reader/connections/detail", {
       query: params,
       signal,
     }));

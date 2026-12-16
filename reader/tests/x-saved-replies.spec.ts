@@ -105,7 +105,7 @@ for (const mobile of [false, true]) {
               ],
             },
           });
-        case "/api/reader/post":
+        case "/api/reader/posts/detail":
           return route.fulfill({
             json: detail(params.get("id") === "101" ? reply : root),
           });

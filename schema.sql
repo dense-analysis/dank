@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS dank.scrape_source_runs (
     accounts Array(String),
     tags Array(String) DEFAULT [],
     feed_urls Array(String) DEFAULT [],
+    youtube_listing_failures Array(Tuple(feed String, reason String)) DEFAULT [],
     started_at DateTime64(3, 'UTC'),
     finished_at Nullable(DateTime64(3, 'UTC')),
     elapsed_ms Nullable(UInt64),
@@ -220,7 +221,8 @@ ALTER TABLE dank.scrape_runs
     ADD COLUMN IF NOT EXISTS max_entries_per_feed UInt64 DEFAULT 0;
 ALTER TABLE dank.scrape_source_runs
     ADD COLUMN IF NOT EXISTS tags Array(String) DEFAULT [],
-    ADD COLUMN IF NOT EXISTS feed_urls Array(String) DEFAULT [];
+    ADD COLUMN IF NOT EXISTS feed_urls Array(String) DEFAULT [],
+    ADD COLUMN IF NOT EXISTS youtube_listing_failures Array(Tuple(feed String, reason String)) DEFAULT [];
 
 ALTER TABLE dank.scrape_runs
     ADD COLUMN IF NOT EXISTS http_concurrency UInt32 DEFAULT 0,

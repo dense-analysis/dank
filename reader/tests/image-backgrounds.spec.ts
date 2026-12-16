@@ -103,7 +103,7 @@ async function openArticle(page: Page, html = defaultHtml, automatic = false) {
             total_posts: 1,
           },
         });
-      case "/api/reader/post":
+      case "/api/reader/posts/detail":
         return route.fulfill({ json: article });
       case "/api/reader/posts":
         return route.fulfill({

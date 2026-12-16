@@ -84,7 +84,7 @@ for (const width of [390, 1280]) {
             },
           });
         } else await route.fulfill({ json: { jobs: [] } });
-      } else if (url.pathname.endsWith("/post")) {
+      } else if (url.pathname.endsWith("/posts/detail")) {
         await route.fulfill({ json: post });
       } else if (url.pathname.endsWith("/posts")) {
         queries.push(url.searchParams);

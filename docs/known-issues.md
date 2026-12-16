@@ -71,6 +71,9 @@ With `sources_in_database` off, the default, the reader loads `sources` from
 Docker also copies the mounted TOML into the container at startup. Editing the
 host file does not update the sidebar or a refresh launched by the running app.
 A successful refresh therefore does not mean newly added sources were attempted.
+Settings shows the active source origin and the Docker recreate command. It
+reports the configuration loaded at startup, so editing a host file does not
+produce a freshness verdict in the reader.
 
 On 2026-10-26, X run `ea85d21b-e2e9-4369-b75e-febdc7335b82` saved 1,343 posts
 from the previous 37-account list after `JDM4NC` was added to the host config.
@@ -258,6 +261,12 @@ channel's live browse continuation. DANK kept the 30 first-page items. The
 successful pagination, stopping before a continuation request, and reuse across
 channels. A listing timeout reaps the worker and keeps streamed results. The
 next listing starts a replacement process.
+
+Feed warnings distinguish a missing tab or listing, a redirect to Home, an
+extractor error and other approved causes. Run history saves the feed name and
+reason in `scrape_source_runs.youtube_listing_failures`. Older rows have no
+reason detail. An unrecognized worker error appears as **Unclassified listing
+failure**. Items received before an error survive and later feeds continue.
 
 Up to three channel workers share DANK's HTTP limits by default. An HTTP 429
 ends the affected listing and delays new requests to that host. The cooldown
@@ -1268,6 +1277,13 @@ unavailable original pages still apply. See [scope tests](
   Shorts renderers and occurrence IDs are retained. Other unknown layouts
   fail rather than become empty snapshots. Unavailable placeholders are kept
   when present; missing placeholders remain an explicit count gap.
+- Some public playlists use video lockup cards. On 2026-12-01 a signed-out
+  yt-dlp capture of [Essence of calculus](https://www.youtube.com/playlist?list=PLZHQObOWTQDMsr9K-rj53DwVRMYO3t5Yr)
+  retained all 12 videos in order with browser startup disabled. YouTube
+  ended the section with an empty recommendations response. A failed or
+  unfamiliar continuation preserves the older snapshot. [Playlist lockup
+  tests](../tests/scrape/test_youtube_playlist_lockups.py) cover pagination,
+  duplicate occurrences, unrelated suggestions and interrupted checks.
 - `tests/scrape/test_youtube_playlists.py` covers order/sort hashes, duplicate
   occurrences, unavailable entries, full continuation traversal, repeated-token
   failure, unchanged reuse, partial preservation and pointer publication.
@@ -1279,6 +1295,12 @@ unavailable original pages still apply. See [scope tests](
   the 15-entry source count gap remained explicit in both captures.
 
 ## Category training and assignment
+
+Training takes turns among configured domains with embedded posts. A small
+limit can still reach only part of the source list. The completion log shows
+attempted posts and posts with new labels for each domain. Use a domain-filtered
+training run followed by reprocessing to improve a source's coverage. See
+[category training and recovery](features/categories.md).
 
 Training uses OpenAI Decisions predicate probabilities; calibration must be
 checked against reviewed examples. Refusals, missing answers and invalid

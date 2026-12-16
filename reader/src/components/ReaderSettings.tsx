@@ -5,8 +5,9 @@ import {
   type ReadingFont,
   readingFonts,
 } from "../lib/preferences";
+import type { SourcesPage } from "../lib/types";
 
-export function ReaderSettings() {
+export function ReaderSettings({ sources }: { sources?: SourcesPage }) {
   const { preferences, updatePreferences, preferencesError } =
     useReaderPreferences();
 
@@ -248,6 +249,41 @@ export function ReaderSettings() {
           These preferences will last until this page closes.
         </div>
       )}
+      <fieldset className="media-preview-settings">
+        <legend>Collection configuration</legend>
+        <p className="settings-help">
+          {sources ? (
+            sources.in_database ? (
+              <>
+                DANK collects from sources saved in Postgres. Changes in Sources
+                → Manage apply to the next collection.
+              </>
+            ) : (
+              <>
+                DANK collects from the source list loaded from{" "}
+                <code>config.toml</code> at startup. Restart after editing the
+                list, then refresh the source.
+              </>
+            )
+          ) : (
+            "The active source configuration is unavailable."
+          )}
+        </p>
+        {sources?.ignored_toml_sources && (
+          <p className="settings-help">
+            The startup file also contains a <code>sources</code> list. DANK
+            ignores it while Postgres supplies sources. You can keep it for
+            file-based collection or remove it.
+          </p>
+        )}
+        <p className="settings-help">
+          Restart the native viewer after changing connection, session or path
+          settings. With Docker, recreate the app with{" "}
+          <code>make web ARGS='--force-recreate dank'</code> after file edits.
+          It uses a startup copy and cannot tell whether the host file has
+          changed.
+        </p>
+      </fieldset>
     </section>
   );
 }

@@ -107,7 +107,7 @@ async function fixtures(page: Page, post = reddit) {
           total_posts: 2,
         },
       });
-    } else if (url.pathname.endsWith("/post")) {
+    } else if (url.pathname.endsWith("/posts/detail")) {
       await route.fulfill({
         json:
           url.searchParams.get("domain") === publisher.domain ? article : post,

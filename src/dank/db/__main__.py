@@ -7,16 +7,25 @@ import asyncio
 import pathlib
 import platform
 import sys
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 import psycopg
+from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError
 
+from dank.api.source_settings.schemas import SourceBackup
 from dank.config import ConfigError, PostgresSettings, Settings, load_settings
 from dank.db import atlas, install_atlas
 from dank.db.engine import async_engine, async_sessions, create_database
 from dank.db.sources import PostgresSourceRepository
 from dank.errors import DankError
-from dank.sources.service import ImportResult, import_settings
+from dank.sources.service import (
+    ImportResult,
+    export_sources,
+    import_settings,
+    restore_sources,
+)
 
 
 def _settings(args: argparse.Namespace) -> PostgresSettings:
@@ -80,12 +89,14 @@ def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
 
-async def import_sources(settings: Settings) -> ImportResult:
-    """Save config.toml's sources in Postgres, once per database."""
+@asynccontextmanager
+async def _source_repository(
+    settings: Settings,
+) -> AsyncGenerator[PostgresSourceRepository]:
     if not settings.postgres.enabled:
         raise ConfigError(
             "Postgres is turned off in config.toml "
-            "([postgres] enabled = false), so sources can't be imported.",
+            "([postgres] enabled = false).",
         )
 
     # Like every CLI, this never migrates.
@@ -93,11 +104,47 @@ async def import_sources(settings: Settings) -> ImportResult:
     engine = async_engine(settings.postgres)
 
     try:
-        repository = PostgresSourceRepository(async_sessions(engine))
-
-        return await import_settings(settings, repository)
+        yield PostgresSourceRepository(async_sessions(engine))
     finally:
         await engine.dispose()
+
+
+async def import_sources(settings: Settings) -> ImportResult:
+    """Save config.toml's sources in Postgres, once per database."""
+    async with _source_repository(settings) as repository:
+        return await import_settings(settings, repository)
+
+
+async def _backup(settings: Settings) -> SourceBackup:
+    async with _source_repository(settings) as repository:
+        return SourceBackup.from_sources(await export_sources(repository))
+
+
+async def _restore(settings: Settings, backup: SourceBackup) -> int:
+    async with _source_repository(settings) as repository:
+        return await restore_sources(backup.records(), repository)
+
+
+def _export_backup(args: argparse.Namespace) -> int:
+    backup = asyncio.run(_backup(load_settings(args.config)))
+    print(backup.model_dump_json(indent=2))
+
+    return 0
+
+
+def _restore_backup(args: argparse.Namespace) -> int:
+    try:
+        backup = SourceBackup.model_validate_json(sys.stdin.read())
+    except ValidationError:
+        # ValidationError includes the offending input, which may be private.
+        print("dank-db: Invalid format-1 source backup.", file=sys.stderr)
+
+        return 1
+
+    count = asyncio.run(_restore(load_settings(args.config), backup))
+    print(f"Restored {_plural(count, 'source')}.")
+
+    return 0
 
 
 def _import_sources(args: argparse.Namespace) -> int:
@@ -231,6 +278,13 @@ def _parser() -> argparse.ArgumentParser:
         "Save config.toml's sources in Postgres; only once per database",
     )
     command(
+        "export-sources", _export_backup, "Write a source backup to stdout",
+    )
+    command(
+        "restore-sources", _restore_backup,
+        "Replace all Postgres sources with the JSON backup on stdin",
+    )
+    command(
         "atlas",
         _run_atlas,
         "Run any other Atlas command, with telemetry off",
@@ -257,6 +311,7 @@ def main() -> None:
     except (
         ConfigError,
         atlas.SchemaError,
+        DankError,
         install_atlas.InstallError,
         psycopg.Error,
     ) as error:

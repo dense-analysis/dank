@@ -89,7 +89,7 @@ async function mockCards(page: Page) {
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const found = posts.find((post) => post.id === params.get("id"));
 
         return found ? route.fulfill({ json: found }) : fulfillEmpty(route);

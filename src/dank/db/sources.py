@@ -8,7 +8,7 @@ from typing import Any, NoReturn
 
 import psycopg
 import psycopg.errors
-from sqlalchemy import insert, select, text, update
+from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -65,6 +65,14 @@ class PostgresSourceRepository:
             _raise_duplicate(error)
 
     async def add_all(self, sources: Iterable[Source]) -> None:
+        await self._bulk_write(sources, replace=False)
+
+    async def replace_all(self, sources: Iterable[Source]) -> None:
+        await self._bulk_write(sources, replace=True)
+
+    async def _bulk_write(
+        self, sources: Iterable[Source], *, replace: bool,
+    ) -> None:
         rows = [_row(source) for source in sources]
 
         try:
@@ -75,7 +83,9 @@ class PostgresSourceRepository:
                     text("LOCK TABLE sources IN SHARE ROW EXCLUSIVE MODE"),
                 )
 
-                if await session.scalar(select(SourceRow.id).limit(1)):
+                if replace:
+                    await session.execute(delete(SourceRow))
+                elif await session.scalar(select(SourceRow.id).limit(1)):
                     raise AlreadyImported
 
                 if rows:

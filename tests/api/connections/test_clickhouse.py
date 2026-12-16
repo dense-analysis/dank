@@ -233,12 +233,12 @@ async def test_exact_lookup_finds_evidence_beyond_the_neighbourhood_limit(
     listing = await client.get(
         "/api/reader/connections?domain=origin.test&id=123",
     )
-    response = await client.get("/api/reader/connection?" + urlencode({
+    response = await client.get("/api/reader/connections/detail?" + urlencode({
         "domain": "origin.test", "id": "123",
         "target": TARGET + "#fragment", "kind": "comment",
         "reference_id": "comment-2", "observed_at": STAMP.isoformat(),
     }))
-    missing = await client.get("/api/reader/connection?" + urlencode({
+    missing = await client.get("/api/reader/connections/detail?" + urlencode({
         "domain": "origin.test", "id": "123", "target": TARGET,
         "kind": "comment", "reference_id": "another",
     }))

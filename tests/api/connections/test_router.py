@@ -1,4 +1,4 @@
-"""GET /api/reader/connections and /connection: HTTP in, JSON out."""
+"""HTTP tests for connection neighbourhoods and exact link lookups."""
 
 from __future__ import annotations
 
@@ -148,8 +148,8 @@ async def test_invalid_connection_context_keeps_its_wording(
     })
 
 
-def lookup(**replacement: str) -> str:
-    return "/api/reader/connection?" + urlencode({
+def lookup(route: str = "connections/detail", **replacement: str) -> str:
+    return f"/api/reader/{route}?" + urlencode({
         "domain": "origin.test", "id": "123",
         "target": "https://target.test/article#exact", "kind": "comment",
         "reference_id": "comment-2", "observed_at": STAMP.isoformat(),
@@ -157,8 +157,9 @@ def lookup(**replacement: str) -> str:
     })
 
 
+@pytest.mark.parametrize("route", ["connections/detail", "connection"])
 async def test_exact_lookup_normalizes_its_target_and_timestamp(
-    client: AsyncClient, store: FakeConnectionStore,
+    client: AsyncClient, store: FakeConnectionStore, route: str,
 ) -> None:
     key = ConnectionKey(
         "origin.test", "123", "https://target.test/article", "comment",
@@ -166,7 +167,7 @@ async def test_exact_lookup_normalizes_its_target_and_timestamp(
     )
     store.connections[key] = connection()
 
-    response = await client.get(lookup())
+    response = await client.get(lookup(route))
 
     assert response.status_code == 200
     assert response.json() == connection()
@@ -180,7 +181,7 @@ async def test_exact_lookup_without_a_timestamp_finds_the_latest(
     )
     store.connections[key] = connection()
 
-    response = await client.get("/api/reader/connection?" + urlencode({
+    response = await client.get("/api/reader/connections/detail?" + urlencode({
         "domain": "origin.test", "id": "123",
         "target": "https://target.test/article", "kind": "post",
     }))
@@ -224,7 +225,7 @@ async def test_malformed_lookups_are_rejected(
     base.pop(key, None)
 
     response = await client.get(
-        "/api/reader/connection?" + urlencode(base) + "&" + query,
+        "/api/reader/connections/detail?" + urlencode(base) + "&" + query,
     )
 
     assert response.status_code == 400

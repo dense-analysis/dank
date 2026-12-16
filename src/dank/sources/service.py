@@ -1,7 +1,6 @@
 """Source use cases, and the repository port they need.
 
-The repository commits each call on its own, as docs/api.md asks: nothing
-here changes two things in one transaction.
+The repository commits each operation, including a full restore, atomically.
 """
 
 from __future__ import annotations
@@ -9,6 +8,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from typing import NamedTuple, Protocol
+from urllib.parse import parse_qsl, urlsplit
 
 from dank.config import Settings
 from dank.errors import Conflict, FieldProblem, NotFound
@@ -35,6 +35,10 @@ class SourceRepository(Protocol):
 
         Raises AlreadyImported if any source exists.
         """
+        ...
+
+    async def replace_all(self, sources: Iterable[Source]) -> None:
+        """Atomically replace all sources, retaining their order and IDs."""
         ...
 
     async def update(self, source: Source) -> None:
@@ -127,3 +131,87 @@ async def import_settings(
     await repository.add_all(unique.values())
 
     return ImportResult(len(unique), len(imported) - len(unique))
+
+
+def _check_portable_url(value: str) -> None:
+    # Feed URLs may carry HTTP credentials even though configuration and
+    # password-file fields are absent from the export schema.
+    if not value.lower().startswith(("https://", "http://")):
+        return
+
+    try:
+        url = urlsplit(value)
+        parameters = {
+            key.lower().replace("-", "_")
+            for component in (url.query, url.fragment)
+            for key, _ in parse_qsl(component, keep_blank_values=True)
+        }
+    except ValueError:
+        raise InvalidSource([], "A source contains an invalid URL.") from None
+
+    if (url.username is not None or parameters.intersection({
+        "auth", "authorization", "password", "passwd", "token", "access_token",
+        "refresh_token", "id_token", "client_secret", "api_key", "apikey",
+        "key", "signature", "sig", "x_amz_security_token", "x_goog_signature",
+        "x_amz_credential", "x_amz_signature", "secret", "session",
+    })):
+        raise InvalidSource(
+            [], "Remove credentials from source URLs before transfer.",
+        )
+
+
+def _check_portable_source(source: Source) -> None:
+    for target in (*source.accounts, *source.feeds):
+        _check_portable_url(target.value)
+
+    for adapter in source.adapters or ():
+        for target in adapter.feeds or ():
+            _check_portable_url(target.value)
+
+
+async def export_sources(repository: SourceRepository) -> tuple[Source, ...]:
+    sources = await repository.list()
+
+    for source in sources:
+        _check_portable_source(source)
+
+    return sources
+
+
+async def restore_sources(
+    sources: Iterable[Source], repository: SourceRepository,
+) -> int:
+    """Validate the entire backup before replacing any destination rows."""
+    rows: list[Source] = []
+    ids: set[uuid.UUID] = set()
+    configs: set[tuple[object, ...]] = set()
+
+    for index, source in enumerate(sources):
+        try:
+            source = normalized(source)
+            _check_portable_source(source)
+        except InvalidSource as error:
+            raise InvalidSource([
+                field._replace(path=f"sources.{index}.{field.path}")
+                for field in error.fields
+            ], str(error)) from error
+
+        if source.id in ids:
+            raise InvalidSource([FieldProblem(
+                f"sources.{index}.id", "duplicate_id",
+                "Another source in this backup has the same ID.",
+            )])
+
+        # The database compares settings independently of ID and enabled.
+        config = tuple(source)[2:]
+
+        if config in configs:
+            raise DuplicateSource
+
+        ids.add(source.id)
+        configs.add(config)
+        rows.append(source)
+
+    await repository.replace_all(rows)
+
+    return len(rows)

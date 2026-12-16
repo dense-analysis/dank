@@ -25,6 +25,7 @@ from dank.api.youtube.model import (
 )
 
 # Pydantic would take limit=5.0 as an integer, which has never been accepted.
+# Put Field first so OpenAPI publishes minimum and maximum on the integer.
 WholeNumberText = BeforeValidator(int)
 
 
@@ -57,7 +58,7 @@ class FilterQuery(ApiModel):
 
 class YouTubeQuery(FilterQuery):
     limit: Annotated[
-        int, WholeNumberText, Field(ge=1, le=ITEM_PAGE_LIMIT),
+        int, Field(ge=1, le=ITEM_PAGE_LIMIT), WholeNumberText,
     ] = 30
 
     def filters(self) -> YouTubeFilters:
@@ -66,7 +67,7 @@ class YouTubeQuery(FilterQuery):
 
 class ChannelsQuery(FilterQuery):
     limit: Annotated[
-        int, WholeNumberText, Field(ge=1, le=CHANNEL_PAGE_LIMIT),
+        int, Field(ge=1, le=CHANNEL_PAGE_LIMIT), WholeNumberText,
     ] = 20
 
     def filters(self) -> YouTubeFilters:
@@ -76,7 +77,7 @@ class ChannelsQuery(FilterQuery):
 
 class PlaylistQuery(ApiModel):
     limit: Annotated[
-        int, WholeNumberText, Field(ge=1, le=PLAYLIST_PAGE_LIMIT),
+        int, Field(ge=1, le=PLAYLIST_PAGE_LIMIT), WholeNumberText,
     ] = 30
     q: str = ""
     cursor: str = ""

@@ -40,7 +40,7 @@ for (const width of [320, 390, 1280]) {
               total_posts: 1,
             },
           });
-        case "/api/reader/post":
+        case "/api/reader/posts/detail":
           return route.fulfill({ json: story });
         case "/api/reader/posts": {
           const categories = url.searchParams.getAll("category");

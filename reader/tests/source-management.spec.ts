@@ -34,6 +34,7 @@ interface Server {
   failing: number[];
   refreshFails: boolean;
   inDatabase: boolean;
+  ignoredTomlSources: boolean;
 }
 
 /** A server that saves sources the way DANK does, normalizing as it goes. */
@@ -49,6 +50,7 @@ async function serve(
     failing: [],
     refreshFails: false,
     inDatabase: true,
+    ignoredTomlSources: false,
     ...options,
   };
 
@@ -83,6 +85,7 @@ async function serve(
           total_posts: 5,
           blog_external_count: 0,
           in_database: server.inDatabase,
+          ignored_toml_sources: server.ignoredTomlSources,
         },
       });
     }
@@ -459,6 +462,35 @@ test("says when DANK collects from config.toml instead", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Save and collect" }),
   ).toHaveCount(0);
+});
+
+test("explains all three startup source configurations in Settings", async ({
+  page,
+}) => {
+  const server = await serve(page, [], { inDatabase: false });
+  await page.goto("/?view=settings");
+  const section = page.getByRole("group", { name: "Collection configuration" });
+  await expect(section).toContainText("Restart after editing the list");
+  await expect(section).toContainText(
+    "cannot tell whether the host file has changed",
+  );
+
+  await expect(section.locator("code").last()).toHaveText(
+    "make web ARGS='--force-recreate dank'",
+  );
+
+  server.inDatabase = true;
+  await page.reload();
+  await expect(section).toContainText(
+    "Changes in Sources → Manage apply to the next collection",
+  );
+  await expect(section).not.toContainText("DANK ignores it");
+
+  server.ignoredTomlSources = true;
+  await page.reload();
+  await expect(section).toContainText(
+    "DANK ignores it while Postgres supplies sources",
+  );
 });
 
 test("saves the account on screen into the chosen source and collects it", async ({

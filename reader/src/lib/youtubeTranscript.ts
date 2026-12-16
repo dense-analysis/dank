@@ -3,7 +3,7 @@ import type { components } from "./api.gen";
 
 export type YouTubeTranscript = components["schemas"]["VideoTranscriptOut"];
 
-const TRANSCRIPT = "/api/reader/youtube/transcript/{video_id}";
+const TRANSCRIPT = "/api/reader/youtube/videos/{video_id}/transcript";
 
 export function fetchYouTubeTranscript(
   videoId: string,
@@ -18,6 +18,6 @@ export function fetchYouTubeTranscript(
   const options = { params: { video_id: videoId }, signal };
 
   return collect
-    ? apiPost(TRANSCRIPT, {}, options)
+    ? apiPost(`${TRANSCRIPT}/collect`, {}, options)
     : apiGet(TRANSCRIPT, options);
 }

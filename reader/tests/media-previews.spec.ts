@@ -162,7 +162,7 @@ async function mockMedia(page: Page, ratio = 9 / 16) {
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const detail = posts.find((post) => post.id === params.get("id"));
 
         return detail ? route.fulfill({ json: detail }) : fulfillEmpty(route);

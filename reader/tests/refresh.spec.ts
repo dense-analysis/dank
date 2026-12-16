@@ -158,7 +158,7 @@ async function fixture(page: Page) {
       return;
     }
 
-    if (url.pathname.endsWith("/post")) {
+    if (url.pathname.endsWith("/posts/detail")) {
       await route.fulfill({
         json:
           state.posts.find((post) => post.id === url.searchParams.get("id")) ??

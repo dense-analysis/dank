@@ -84,7 +84,7 @@ async def validation_error(
         for item in error.errors()
     )
 
-    # 400 rather than FastAPI's 422, as today; DEN-53 may revisit it.
+    # Both wire and domain validation use 400, distinguished by their codes.
     return answer(
         request, 400, "The request is invalid.", "invalid_request", fields,
     )

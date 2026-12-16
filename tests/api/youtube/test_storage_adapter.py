@@ -292,7 +292,7 @@ async def test_a_saved_transcript_hides_its_raw_fields(
     client: AsyncClient, queries: QueryResults,
 ) -> None:
     queries.responses.extend(([{"video_id": VIDEO}], [transcript(VIDEO)]))
-    response = await client.get(f"{ROUTE}/transcript/{VIDEO}")
+    response = await client.get(f"{ROUTE}/videos/{VIDEO}/transcript")
     body = response.json()
 
     assert response.status_code == 200
@@ -323,7 +323,8 @@ async def test_a_cached_capture_needs_no_web_request(
         queries.responses.append([{"observed_at": captured}])
 
     response = await client.post(
-        f"{ROUTE}/metadata/{VIDEO}", json={}, headers=SAME_ORIGIN,
+        f"{ROUTE}/videos/{VIDEO}/metadata/collect",
+        json={}, headers=SAME_ORIGIN,
     )
 
     assert (response.status_code, response.json()) == (200, {
@@ -341,7 +342,8 @@ async def test_saved_captions_are_reused_without_a_web_request(
 ) -> None:
     queries.responses.extend(([{"video_id": VIDEO}], [transcript(VIDEO)]))
     response = await client.post(
-        f"{ROUTE}/transcript/{VIDEO}", json={}, headers=SAME_ORIGIN,
+        f"{ROUTE}/videos/{VIDEO}/transcript/collect",
+        json={}, headers=SAME_ORIGIN,
     )
 
     assert response.status_code == 200

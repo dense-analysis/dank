@@ -8,9 +8,9 @@ rules, with their own limits, are dank.sources.model's.
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from dank.api.schemas import ApiModel
 from dank.config import (
@@ -120,3 +120,33 @@ class SourceListResponse(ApiModel):
     # False while `sources_in_database` is off: collection and the reader
     # still use config.toml's sources, not these.
     in_database: bool
+
+
+class SourceBackup(ApiModel):
+    """A portable, ordered snapshot of the Postgres sources."""
+
+    format: Literal[1]
+    sources: tuple[SourceOut, ...]
+
+    @field_validator("format", mode="before")
+    @classmethod
+    def check_format(cls, value: object) -> object:
+        # Python compares True and 1.0 equal to 1.
+        if type(value) is not int or value != 1:
+            raise ValueError("Expected source backup format 1.")
+
+        return value
+
+    @classmethod
+    def from_sources(cls, sources: tuple[Source, ...]) -> SourceBackup:
+        return cls(
+            format=1,
+            sources=tuple(SourceOut.model_validate(row) for row in sources),
+        )
+
+    def records(self) -> tuple[Source, ...]:
+        return tuple(row.source(row.id) for row in self.sources)
+
+
+class SourceRestoreResult(ApiModel):
+    imported: int

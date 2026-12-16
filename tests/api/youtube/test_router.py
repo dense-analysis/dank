@@ -51,8 +51,10 @@ HYPE = "https://www.youtube.com/feed/hype"
 EARLIER = "2026-10-23T09:00:00+00:00"
 ANCHOR = "2026-10-23T12:00:00+00:00"
 LATER = "2026-10-24T12:00:00+00:00"
-METADATA = f"{ROUTE}/metadata/{VIDEO}"
-TRANSCRIPT = f"{ROUTE}/transcript/{VIDEO}"
+VIDEO_ROUTE = f"{ROUTE}/videos/{VIDEO}"
+METADATA = f"{VIDEO_ROUTE}/metadata/collect"
+TRANSCRIPT = f"{VIDEO_ROUTE}/transcript"
+COLLECT_TRANSCRIPT = f"{TRANSCRIPT}/collect"
 SAME_ORIGIN = {"origin": BASE_URL}
 SHORT_WAITS = CollectionLimits(
     metadata_wait=0.01, transcript_lock_wait=0.01, transcript_lookup=0.01,
@@ -457,11 +459,11 @@ async def test_a_detail_cursor_for_another_playlist_is_rejected(
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", f"{ROUTE}/playlists/a/b"),
     ("GET", f"{ROUTE}/playlists/a%2Fb"),
-    ("GET", f"{ROUTE}/transcript/aaaaa/aaaaa"),
-    ("GET", f"{ROUTE}/transcript/aaaaa%2Faaaaa"),
-    ("POST", f"{ROUTE}/transcript/aaaaa/aaaaa"),
-    ("POST", f"{ROUTE}/metadata/aaaaa/aaaaa"),
-    ("POST", f"{ROUTE}/metadata/aaaaa%2Faaaaa"),
+    ("GET", f"{ROUTE}/videos/aaaaa/aaaaa/transcript"),
+    ("GET", f"{ROUTE}/videos/aaaaa%2Faaaaa/transcript"),
+    ("POST", f"{ROUTE}/videos/aaaaa/aaaaa/transcript/collect"),
+    ("POST", f"{ROUTE}/videos/aaaaa/aaaaa/metadata/collect"),
+    ("POST", f"{ROUTE}/videos/aaaaa%2Faaaaa/metadata/collect"),
 ])
 async def test_path_parameters_cant_contain_a_slash(
     client: AsyncClient, method: str, path: str,
@@ -477,7 +479,10 @@ async def collect(
     return await client.post(path, json={}, headers=SAME_ORIGIN | headers)
 
 
-@pytest.mark.parametrize("path", [METADATA, TRANSCRIPT])
+@pytest.mark.parametrize("path", [
+    METADATA, COLLECT_TRANSCRIPT,
+    f"{ROUTE}/metadata/{VIDEO}", f"{ROUTE}/transcript/{VIDEO}",
+])
 @pytest.mark.parametrize("headers", [
     {"origin": "https://evil.example"},
     {"origin": "https://dank.test"},
@@ -502,7 +507,7 @@ async def test_collection_rejects_other_origins(
     assert collector.saved == []
 
 
-@pytest.mark.parametrize("path", [METADATA, TRANSCRIPT])
+@pytest.mark.parametrize("path", [METADATA, COLLECT_TRANSCRIPT])
 @pytest.mark.parametrize("content_type", [
     "application/x-www-form-urlencoded", "text/plain",
 ])
@@ -528,7 +533,10 @@ async def test_collection_needs_json(
     assert collector.saved == []
 
 
-@pytest.mark.parametrize("path", [METADATA, TRANSCRIPT])
+@pytest.mark.parametrize("path", [
+    METADATA, COLLECT_TRANSCRIPT,
+    f"{ROUTE}/metadata/{VIDEO}", f"{ROUTE}/transcript/{VIDEO}",
+])
 @pytest.mark.parametrize("headers", [
     {},
     SAME_ORIGIN,
@@ -553,7 +561,7 @@ async def test_collection_accepts_the_same_origin_and_the_proxy(
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize("path", [METADATA, TRANSCRIPT])
+@pytest.mark.parametrize("path", [METADATA, COLLECT_TRANSCRIPT])
 @pytest.mark.parametrize("body", [
     b"", b"[]", b'{"force": true}', b"not json",
 ])
@@ -587,14 +595,16 @@ async def test_an_invalid_id_cant_start_collection(
     route: str,
     video_id: str,
 ) -> None:
-    response = await collect(client, f"{ROUTE}/{route}/{video_id}")
+    response = await collect(
+        client, f"{ROUTE}/videos/{video_id}/{route}/collect",
+    )
 
     assert response.status_code == 400
     assert response.json()["fields"][0]["path"] == "path.video_id"
     assert collector.saved == []
 
 
-@pytest.mark.parametrize("path", [METADATA, TRANSCRIPT])
+@pytest.mark.parametrize("path", [METADATA, COLLECT_TRANSCRIPT])
 async def test_an_unknown_video_cant_start_collection(
     client: AsyncClient, collector: FakeVideoCollector, path: str,
 ) -> None:
@@ -731,7 +741,7 @@ async def test_an_unknown_video_isnt_kept_waiting_by_a_busy_lock(
 
     async with locks.metadata, locks.transcript:
         metadata = await collect(client, METADATA)
-        transcript = await collect(client, TRANSCRIPT)
+        transcript = await collect(client, COLLECT_TRANSCRIPT)
 
     assert metadata.status_code == 404
     assert transcript.status_code == 404
@@ -749,7 +759,7 @@ async def test_transcript_is_busy_while_the_lock_stays_taken(
     wait_briefly(app)
 
     async with locks.transcript:
-        response = await collect(client, TRANSCRIPT)
+        response = await collect(client, COLLECT_TRANSCRIPT)
 
     assert error(response) == (
         503, "busy", "Transcript collection is busy; try again shortly",
@@ -768,7 +778,7 @@ async def test_transcript_waits_for_the_lock_within_its_limit(
     store.known.add(VIDEO)
     collector.transcripts[VIDEO] = saved_transcript()
     await locks.transcript.acquire()
-    waiting = asyncio.create_task(collect(client, TRANSCRIPT))
+    waiting = asyncio.create_task(collect(client, COLLECT_TRANSCRIPT))
     await asyncio.sleep(0.01)
     locks.transcript.release()
 
@@ -788,7 +798,7 @@ async def test_a_slow_transcript_lookup_times_out(
     collector.holding = True
     wait_briefly(app)
 
-    response = await collect(client, TRANSCRIPT)
+    response = await collect(client, COLLECT_TRANSCRIPT)
 
     assert error(response) == (
         503, "busy", "Transcript lookup timed out; try again shortly",
@@ -810,10 +820,10 @@ async def test_a_lookup_in_flight_keeps_others_waiting_only_for_the_lock(
     store.known.add(VIDEO)
     collector.transcripts[VIDEO] = saved_transcript()
     collector.holding = True
-    first = asyncio.create_task(collect(client, TRANSCRIPT))
+    first = asyncio.create_task(collect(client, COLLECT_TRANSCRIPT))
     await collector.started.wait()
 
-    second = await collect(client, TRANSCRIPT)
+    second = await collect(client, COLLECT_TRANSCRIPT)
 
     assert error(second) == (
         503, "busy", "Transcript collection is busy; try again shortly",
@@ -833,7 +843,8 @@ async def test_simultaneous_transcript_requests_share_the_saved_result(
     collector.transcripts[VIDEO] = saved_transcript()
 
     responses = await asyncio.gather(
-        collect(client, TRANSCRIPT), collect(client, TRANSCRIPT),
+        collect(client, COLLECT_TRANSCRIPT),
+        collect(client, COLLECT_TRANSCRIPT),
     )
 
     assert [response.status_code for response in responses] == [200, 200]
@@ -848,15 +859,17 @@ def test_collection_waits_stay_bounded() -> None:
     )
 
 
+@pytest.mark.parametrize("path", [TRANSCRIPT, f"{ROUTE}/transcript/{VIDEO}"])
 async def test_a_saved_transcript_comes_back_without_collecting(
     client: AsyncClient,
+    path: str,
     store: FakeYouTubeStore,
     collector: FakeVideoCollector,
 ) -> None:
     store.known.add(VIDEO)
     store.transcripts[VIDEO] = saved_transcript()
 
-    response = await client.get(TRANSCRIPT)
+    response = await client.get(path)
 
     assert (response.status_code, response.json()) == (200, saved_transcript())
     assert collector.saved == []
@@ -893,7 +906,7 @@ async def test_reading_an_unknown_or_invalid_transcript_fails(
     client: AsyncClient,
 ) -> None:
     unknown = await client.get(TRANSCRIPT)
-    invalid = await client.get(f"{ROUTE}/transcript/bad")
+    invalid = await client.get(f"{ROUTE}/videos/bad/transcript")
 
     assert error(unknown) == (404, "not_found", "Video not found")
     assert invalid.status_code == 400
@@ -908,7 +921,7 @@ async def test_a_collected_transcript_comes_back_as_the_reader_expects(
     store.known.add(VIDEO)
     collector.transcripts[VIDEO] = saved_transcript()
 
-    response = await collect(client, TRANSCRIPT)
+    response = await collect(client, COLLECT_TRANSCRIPT)
 
     assert (response.status_code, response.json()) == (200, saved_transcript())
     assert collector.saved == [VIDEO]

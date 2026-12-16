@@ -365,6 +365,11 @@ or fetching video details, captions or media. DANK reads the saved sort setting;
 it never changes that setting on YouTube. A full manifest check is still needed
 because YouTube does not provide a verified cheap change token for these pages.
 
+For public playlists with video lockup cards, DANK checks that the selected
+section and each card identify the requested playlist. Repeated videos keep
+their separate positions. Only the playlist's continuation can extend the
+saved order. An unfamiliar response preserves the previous snapshot.
+
 Library discovery saves all observed cards first. Each library refresh checks
 up to eight never-checked or oldest checked playlists within three minutes;
 an individual playlist refresh checks that playlist directly. Each listing has

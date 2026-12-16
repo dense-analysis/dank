@@ -116,11 +116,13 @@ Required = Annotated[
 
 
 class PostQuery(ApiModel):
-    # Unlike the feed, this route has always ignored other keys.
-    model_config = ConfigDict(extra="ignore")
-
     domain: Required
     id: Required
+
+
+class LegacyPostQuery(PostQuery):
+    # Older readers could pass unrelated feed parameters to /post.
+    model_config = ConfigDict(extra="ignore")
 
 
 class MediaOut(ApiModel):

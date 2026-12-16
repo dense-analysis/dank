@@ -4,6 +4,7 @@ import asyncio
 import datetime as dt
 import json
 import sys
+import uuid
 from collections.abc import AsyncGenerator
 from contextlib import aclosing, asynccontextmanager
 from io import BytesIO, StringIO
@@ -38,6 +39,7 @@ from dank.scrape.youtube.feeds import describe_feed
 from dank.scrape.youtube.playlists import playlist_capture, playlist_metadata
 from dank.scrape.youtube.ytdlp_listings import (
     ListingFailure,
+    ListingReason,
     ListingStopped,
     ListingWorker,
     _hype_content,  # pyright: ignore[reportPrivateUsage]
@@ -403,7 +405,7 @@ async def listing_peer(
         if name == "@limited":
             write_message(stdout, {"event": "rate_limited", "delay": 90.0})
             write_message(stdout, {
-                "event": "error", "error_type": "rate limited",
+                "event": "error", "error_type": ListingReason.RATE_LIMIT,
             })
             continue
 
@@ -466,6 +468,93 @@ def test_listing_worker_translates_yt_dlp_rate_limit(
             "error_type": "YouTube listing request rate limited",
         },
     ]
+
+
+async def test_listing_failures_reach_warnings_and_source_history(
+    memory_path: Path, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret = "SID=private-fixture&visitorData=private-request"
+    errors = {
+        "@missingtab": {
+            "event": "error", "error_type": ListingReason.MISSING_TAB,
+        },
+        "@empty": {
+            "event": "error", "error_type": ListingReason.MISSING_CONTENT,
+        },
+        "@redirect": {
+            "event": "warning", "category": "feed_redirected_to_home",
+        },
+        "@extractor": {"event": "warning", "category": "extractor_error"},
+        "@unknown": {"event": "error", "error_type": secret},
+    }
+
+    async def peer(
+        stdin: asyncio.StreamReader, stdout: asyncio.StreamReader,
+    ) -> int:
+        while line := await stdin.readline():
+            name = json.loads(line)["feed"]["name"]
+
+            if name in ("@empty", "@later"):
+                # A failure before the end of a page still retains its items.
+                write_message(stdout, {
+                    "event": "renderer", "key": "videoRenderer", "shelf": "",
+                    "raw": renderer(VIDEO)["videoRenderer"],
+                })
+
+            if name in errors:
+                write_message(stdout, {**errors[name], "detail": secret})
+            else:
+                write_message(stdout, {
+                    "event": "done", "reason": "listing exhausted",
+                })
+
+        return 0
+
+    async def start(module: str) -> MemoryProcess:
+        return MemoryProcess(peer)
+
+    monkeypatch.setattr(ytdlp_listings, "start_worker", start)
+    config = memory_path / "settings.toml"
+    config.touch()
+    settings = load_settings(config)._replace(youtube=YouTubeSettings(
+        hype=False, news_tabs=(), playlists=False, listing_workers=1,
+    ))
+    source = SourceConfig("youtube.com", accounts=(*errors, "@later"))
+    stats = SourceMetrics(0, source)
+    token = current_source.set(stats)
+
+    try:
+        posts = [post async for batch in scrape_youtube_feeds(
+            settings, source, AsyncMock(),
+        ) for post in batch.posts]
+    finally:
+        current_source.reset(token)
+
+    assert [
+        json.loads(post.payload)["discovery"]["feed_url"] for post in posts
+    ] == [
+        "https://www.youtube.com/@empty/videos",
+        "https://www.youtube.com/@later/videos",
+    ]
+    stats.counts["posts_saved"] = len(posts)
+    stats.collected()
+    row = stats.row(uuid.uuid4(), 2)
+    expected = [
+        ("@missingtab", "Requested channel tab is unavailable"),
+        ("@empty", "Missing listing content"),
+        ("@redirect", "Listing redirected to YouTube home"),
+        ("@extractor", "YouTube extractor error"),
+        ("@unknown", "Unclassified listing failure"),
+    ]
+    assert row["status"] == "partial"
+    assert row["fetch_failures"] == len(expected)
+    assert row["youtube_listing_failures"] == expected
+    assert caplog.messages == [
+        f"YouTube {feed} failed ({reason})" for feed, reason in expected
+    ]
+    assert secret not in repr(row)
+    assert secret not in caplog.text
 
 
 async def test_scrape_reuses_listing_process_after_overlap(

@@ -54,7 +54,7 @@ async function mockReader(page: Page) {
             total_posts: posts.length,
           },
         });
-      case "/api/reader/post": {
+      case "/api/reader/posts/detail": {
         const found = posts.find(
           (post) => post.id === url.searchParams.get("id"),
         );

@@ -312,7 +312,7 @@ async function fixture(page: Page) {
     }
     if (url.pathname.endsWith("/sources"))
       return route.fulfill({ json: { sources: [], total_posts: 0 } });
-    if (url.pathname.endsWith("/post"))
+    if (url.pathname.endsWith("/posts/detail"))
       return route.fulfill({
         json: post({
           id: params.get("id") ?? "",
@@ -906,7 +906,7 @@ test("raw-only source references open their original and processed references re
   expect(
     state.requests.some(
       (url) =>
-        url.pathname.endsWith("/post") &&
+        url.pathname.endsWith("/posts/detail") &&
         url.searchParams.get("id") === raw.post_id,
     ),
   ).toBe(false);
@@ -1196,7 +1196,9 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 700 });
     const state = await recommendationsFixture(page);
     state.channelPageSize = 4;
-    state.data = Array.from({ length: 30 }, (_, i) => {
+    // Use two full pages. A wide viewport can prefetch a third page before
+    // the assertion observes the second one.
+    state.data = Array.from({ length: 24 }, (_, i) => {
       const channel = Math.floor(i / 3);
       const value = item(
         `C${String(i).padStart(10, "0")}`,
@@ -1242,20 +1244,20 @@ for (const width of [1440, 390]) {
       path: testInfo.outputPath(`recommended-channels-${width}.png`),
       fullPage: true,
     });
-    await page
-      .getByRole("button", { name: "More channels", exact: true })
-      .scrollIntoViewIfNeeded();
-    await expect
-      .poll(
-        () =>
-          state.requests.filter(
-            (u) =>
-              u.pathname.endsWith("/youtube/channels") &&
-              u.searchParams.has("cursor"),
-          ).length,
-      )
-      .toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(page.locator(".yt-channel-group")).toHaveCount(8);
+    expect(
+      state.requests
+        .filter(
+          (u) =>
+            u.pathname.endsWith("/youtube/channels") &&
+            u.searchParams.has("cursor"),
+        )
+        .map((u) => u.searchParams.get("cursor")),
+    ).toEqual(["4"]);
+    await expect(
+      page.getByRole("button", { name: "More channels", exact: true }),
+    ).toHaveCount(0);
     await page
       .getByRole("checkbox", { name: "Configured channels only" })
       .check();

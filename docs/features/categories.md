@@ -35,15 +35,29 @@ a post can match several or none.
 
 Training selects configured domains, optionally filtered with `--domains`
 (a regex), and posts updated within `--age` (default `24h`, or `all`).
-`--limit` is a positive maximum number of posts newly labelled per invocation
+`--limit` bounds the number of posts sent for scoring per invocation
 (default 10,000), including posts with partially missing category scores.
 Decisions currently supports only `gpt-6-luna`, and configuration accepts up
 to 400 categories per request. JSON evidence must fit the API limits of
 256 KiB. The four string fields stay below its 10,000-value limit.
-It pages through saved posts in domain/ID order, skipping examples whose
-vector, algorithm and category already exist. Requests run with bounded
-concurrency and retry transient network errors, HTTP 429 and 5xx up to three
-attempts. Successful sibling requests are persisted before a failure ends the
+Training takes one post with a usable embedding per domain in turn. Domains
+are visited alphabetically and each domain's posts in post ID order. When a
+domain runs out, the others continue sharing the budget. Repeating a run with
+the same posts and definitions follows the same order and skips fully scored
+vectors without spending the budget. A newly added category can therefore be
+requested for previously scored examples.
+
+The completion log includes each selected domain's attempted posts and how many
+received at least one new positive label. A domain can have zero if the budget
+runs out, the age window has no usable posts, or its examples are already
+complete. Missing scores can consume the next run's budget again. To target an
+underrepresented domain, run
+`make train MODE=native ARGS='--domains "^example[.]com$" --age all --limit 100'`.
+Then run `make process MODE=native ARGS='--domains "^example[.]com$" --age all --reprocess'`
+to apply saved examples to that domain's existing posts.
+
+Requests run with bounded concurrency and retry transient network errors,
+HTTP 429 and 5xx up to three attempts. Successful sibling requests are persisted before a failure ends the
 command with nonzero status. Explicit per-category refusals are logged and omitted while valid sibling scores
 are saved; even a fully refused post counts toward the invocation limit. Refused
 categories are not saved as zero and may be requested again on a later run.
@@ -193,7 +207,9 @@ bindings, returned assignments, resumable training, request limits, retained
 writes during a sibling failure, the four-field HTML payload, stable cache
 prefixes. Storage uses in-memory fakes and Decisions replies are simulated.
 Run the category checks with `make test` and the pipeline import boundary
-checks with `make lint`.
+checks with `make lint`. A disposable ClickHouse 25.8 check on 2026-12-01
+used domains with eight, one and four posts. Three two-post runs using a
+fixture scorer saved six distinct examples and reached all three domains.
 No live paid API call or cache-hit measurement was made.
 [DEN-69](https://linear.app/dense-analysis/issue/DEN-69/benchmark-category-accuracy-and-clickhouse-vector-quantisation)
 tracks corpus calibration and performance/quantisation measurements.

@@ -62,7 +62,7 @@ async function fixtures(page: Page, post = reddit) {
           total_posts: 1,
         },
       });
-    } else if (path.endsWith("/post")) {
+    } else if (path.endsWith("/posts/detail")) {
       await route.fulfill({ json: post });
     } else {
       await route.fulfill({
@@ -81,7 +81,7 @@ for (const width of [390, 1280]) {
       await fixtures(page);
       const requests: string[] = [];
       page.on("request", (request) => {
-        if (new URL(request.url()).pathname === "/api/reader/post")
+        if (new URL(request.url()).pathname === "/api/reader/posts/detail")
           requests.push(request.url());
       });
       await page.goto(`/?${view}`);

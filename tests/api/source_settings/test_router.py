@@ -10,7 +10,7 @@ from httpx import AsyncClient
 from dank.api import deps
 from dank.api.source_settings.deps import source_repository
 from dank.config import Settings
-from dank.sources.model import Source, StoredSourceError
+from dank.sources.model import Source, StoredSourceError, compile_sources
 from tests.api.client import BASE_URL, http_client
 from tests.sources.fakes import FakeSourceRepository
 
@@ -263,3 +263,104 @@ async def test_a_stored_source_this_code_cannot_read_answers_503(
         503, "unavailable",
     )
     assert "can't be read" in caplog.text
+
+
+async def test_backup_round_trip_preserves_order_ids_and_collection(
+    client: AsyncClient, repository: FakeSourceRepository,
+) -> None:
+    first = await add(client, enabled=False)
+    second = await add(client, tags=["news"])
+    composed = await add(
+        client, domain="news.ycombinator.com", reddit=None,
+        hacker_news={"filter": "top10"},
+        feeds=[{"value": "https://example.com/main", "enabled": False}],
+        adapters=[
+            {"kind": "hacker_news", "feeds": None},
+            {"kind": "rss", "feeds": None},
+            {"kind": "rss", "feeds": [
+                {"value": "https://example.com/rss", "enabled": True},
+            ]},
+        ],
+    )
+    saved = [first, second, composed]
+    plans = compile_sources(await repository.list())
+    backup = (await client.get(f"{PATH}/export")).json()
+
+    assert backup == {"format": 1, "sources": saved}
+
+    async def restore(document: dict[str, Any], count: int) -> None:
+        response = await client.post(
+            f"{PATH}/import", json=document, headers=SAME_ORIGIN,
+        )
+        assert (response.status_code, response.json()) == (
+            200, {"imported": count},
+        )
+
+    await restore({"format": 1, "sources": []}, 0)
+    assert await repository.list() == ()
+
+    for _ in range(2):
+        await restore(backup, len(saved))
+        assert (await client.get(f"{PATH}/export")).json() == backup
+        assert compile_sources(await repository.list()) == plans
+
+
+@pytest.mark.parametrize("bad", [
+    {"format": 2}, {"format": "1"}, {"format": True}, {"format": 1.0},
+    {"format": 1, "credentials": "mock-secret"}, {"format": 1, "sources": {}},
+])
+async def test_invalid_backup_leaves_the_list_unchanged(
+    client: AsyncClient, bad: dict[str, Any],
+) -> None:
+    saved = await add(client)
+    response = await client.post(
+        f"{PATH}/import", json={"sources": [], **bad}, headers=SAME_ORIGIN,
+    )
+    assert response.status_code == 400
+    assert "mock-secret" not in response.text
+    assert (await client.get(PATH)).json()["sources"] == [saved]
+
+
+@pytest.mark.parametrize(("extra", "status"), [
+    ({"domain": "https://invalid.example"}, 400),
+    ({"id": str(uuid.UUID(int=24)), "enabled": False}, 409),
+    ({"tags": ["same-id"]}, 400),
+    ({"password": "mock-secret"}, 400),
+])
+async def test_invalid_second_source_rolls_back_restore(
+    client: AsyncClient, extra: dict[str, Any], status: int,
+) -> None:
+    saved = await add(client)
+    rows = [saved, {**saved, **extra}]
+    response = await client.post(
+        f"{PATH}/import", json={"format": 1, "sources": rows},
+        headers=SAME_ORIGIN,
+    )
+    assert response.status_code == status
+    assert "mock-secret" not in response.text
+    assert (await client.get(PATH)).json()["sources"] == [saved]
+
+
+@pytest.mark.parametrize("url", [
+    "https://user:mock-secret@example.com/rss",
+    "https://example.com/rss?api_key=mock-secret",
+    "https://example.com/rss?CLIENT_SECRET=mock-secret",
+    "https://example.com/rss#id_token=mock-secret",
+])
+async def test_private_feed_urls_do_not_leave_the_backup_endpoint(
+    client: AsyncClient, url: str,
+) -> None:
+    row = await add(
+        client, domain="example.com", reddit=None,
+        feeds=[{"value": url, "enabled": True}],
+    )
+    response = await client.get(f"{PATH}/export")
+    assert response.status_code == 400
+    assert "mock-secret" not in response.text
+
+    response = await client.post(
+        f"{PATH}/import", json={"format": 1, "sources": [row]},
+        headers=SAME_ORIGIN,
+    )
+    assert response.status_code == 400
+    assert "mock-secret" not in response.text

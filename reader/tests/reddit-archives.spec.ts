@@ -134,7 +134,7 @@ async function mockArchive(page: Page, detail: Post = videoPost) {
             total_posts: 1,
           },
         });
-      case "/api/reader/post":
+      case "/api/reader/posts/detail":
         return route.fulfill({ json: detail });
       case "/api/reader/posts": {
         const listPost: Post = {

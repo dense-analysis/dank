@@ -41,7 +41,7 @@ async function openArticle(page: Page) {
             total_posts: 1,
           },
         });
-      case "/api/reader/post":
+      case "/api/reader/posts/detail":
         return route.fulfill({ json: post });
       case "/api/reader/posts":
         return route.fulfill({
