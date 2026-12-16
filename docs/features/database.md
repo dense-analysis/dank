@@ -50,10 +50,16 @@ See [scrape history](history.md) for run comparisons. History tables also requir
 Run `make archive` for Docker or `make archive MODE=native` (equivalently
 `uv run archive`) on the host. Rebuild an older Docker image with
 `make up` first. The command uses the ClickHouse connection, data directory
-and log path in `config.toml`. Python streams SQL and filtered logs directly
+and log path in `config.toml`. Python streams SQL and logs directly
 into a ZIP file with fast DEFLATE compression. Media files are stored without
 recompression. Allow space for the media plus the compressed SQL and logs.
 The completed file appears at `backups/dank-<UTC>.zip`.
+
+Progress goes to standard error. Each bar tracks one stage. SQL counts
+completed tables and shows MiB written, assets count bytes copied, and logs
+count files copied. A terminal updates in place. Docker and redirected
+output use separate lines at stage boundaries and at most every 15 seconds
+during a stage.
 
 Pause processing and training first. The command locks out collection and
 scrubbing, but reads each table separately. It includes the configured
@@ -61,9 +67,9 @@ ClickHouse database, downloaded files under `data/assets/`, current and
 rotated application logs, and scrape and process run logs. Browser profiles,
 JSON sidecars, partial downloads, configuration and Postgres are excluded.
 
-**Review before sharing.** The exporter masks common session and credential
-fields in SQL and drops matching log lines. Raw payloads, signed URLs, search
-queries and personalized content can still contain private information.
+**Archives are not safe to share in most cases.** SQL and logs are copied
+without redaction. They may contain credentials, session IDs, signed URLs,
+search queries and other private information.
 
 Extract into an empty directory and load into a ClickHouse instance where
 the source database name is unused.

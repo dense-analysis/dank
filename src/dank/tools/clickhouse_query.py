@@ -158,6 +158,7 @@ async def _run_query(
 
 async def dump_database(
     settings: ClickHouseSettings, write: Callable[[bytes], None],
+    *, on_tables: Callable[[int, int], None] | None = None,
 ) -> None:
     """Stream the configured database as SQL for a clean ClickHouse server."""
     async with ClickHouseClient(settings, timeout_seconds=300) as client:
@@ -174,6 +175,14 @@ async def dump_database(
         database = quote_identifier(settings.database)
         write(f"CREATE DATABASE {database};\nUSE {database};\n".encode())
         views: list[bytes] = []
+        view_engines = {"View", "MaterializedView"}
+        total = sum(
+            row["engine"] not in view_engines for row in objects.rows
+        )
+        completed = 0
+
+        if on_tables:
+            on_tables(completed, total)
 
         for row in objects.rows:
             definition = row["create_table_query"]
@@ -183,12 +192,16 @@ async def dump_database(
 
             ddl = f"{definition};\n".encode()
 
-            if row["engine"] in {"View", "MaterializedView"}:
+            if row["engine"] in view_engines:
                 views.append(ddl)
                 continue
 
             write(ddl)
             await client.stream_inserts(quote_identifier(row["name"]), write)
+            completed += 1
+
+            if on_tables:
+                on_tables(completed, total)
 
         # Restoring posts with the materialized views active would also
         # populate youtube_links, which already has its own INSERTs.

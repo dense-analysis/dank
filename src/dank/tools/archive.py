@@ -5,80 +5,97 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime as dt
+import os
 import pathlib
 import re
 import shutil
+import sys
 import tempfile
+import time
 import zipfile
 from collections.abc import Iterator
-from typing import IO
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from typing import IO, TextIO
 
 from dank.collection_lock import CollectionBusyError, collection_lock
 from dank.config import Settings, load_settings
 from dank.tools.clickhouse_query import dump_database
 
-# Recognize common cookie names and URL/JSON keys, including escaped JSON
-# inside SQL literals. This is a best-effort filter for sharing test data.
-_SECRET = rb"""(?:
-    session(?:[_-]?(?:id|token))?|jsessionid|phpsessid|reddit_session|
-    auth_token|access_token|refresh_token|csrf[_-]?token|ct0|api[_-]?key|
-    password|sid|hsid|ssid|sidcc|sapisid|__secure-[13]p(?:api)?sid[a-z]*
-)"""
-_CREDENTIAL = re.compile(
-    rb"""(
-        \b""" + _SECRET + rb"""\b[\\'"]*
-        (?:\s*,\s*[\\'"]*value[\\'"]*)?
-        \s*(?:=|:|%3d|%3a)\s*[\\'"]*
-        | \bBearer\s+
-    ) [^\s\\'"<>&;,\])}]+""",
-    re.IGNORECASE | re.VERBOSE,
-)
-_HEADER = re.compile(
-    rb"""(
-        \b(?:cookie|set-cookie|authorization)[\\'"]*\s*:\s*[\\'"]*
-    ) (?=[\w.-]+=|(?:Basic|Bearer)\s) [^\\'"\r\n<>]+""",
-    re.IGNORECASE | re.VERBOSE,
-)
-_LOG_SECRET = re.compile(
-    rb"\b" + _SECRET + rb"\b|cookie|authorization|bearer\s",
-    re.IGNORECASE | re.VERBOSE,
-)
 _PRIVATE_NAMES = {"config.toml", "postgres-password", "cookies", "login data"}
 _SKIP_SUFFIXES = (".json", ".part", ".ytdl")
+_MIB = 1024**2
+_BAR_WIDTH = 20
+# Refresh in place on a terminal. Keep Docker and redirected logs sparse.
+_TTY_INTERVAL = 0.2
+_LOG_INTERVAL = 15.0
+_COPY_CHUNK = _MIB
 
 
-def _redact_sql(statement: bytes) -> bytes:
-    # Avoid running the expressions over large numeric embedding arrays.
-    lower = statement.lower()
+class _Progress:
+    def __init__(self, stream: TextIO | None) -> None:
+        self.stream = stream
+        self.interactive = stream is not None and stream.isatty()
+        self.next_update = 0.0
+        self.width = 0
 
-    if not any(marker in lower for marker in (
-        b"session", b"sessid", b"token", b"sid", b"ct0", b"password",
-        b"api", b"cookie", b"authorization", b"bearer",
-    )):
-        return statement
+    def show(
+        self, label: str, done: int, total: int, detail: str,
+    ) -> None:
+        if self.stream is None:
+            return
 
-    if b"cookie" in lower or b"authorization" in lower:
-        statement = _HEADER.sub(rb"\1REDACTED", statement)
+        now = time.monotonic()
+        finished = done >= total
 
-    return _CREDENTIAL.sub(rb"\1REDACTED", statement)
+        if not finished and now < self.next_update:
+            return
+
+        percent = 100 if finished else 100 * done // total
+        filled = _BAR_WIDTH * percent // 100
+        bar = ("#" * filled).ljust(_BAR_WIDTH, "-")
+        line = f"{label:6} [{bar}] {percent:3}%  {detail}"
+
+        if self.interactive:
+            line = line.ljust(self.width)
+            self.width = 0 if finished else len(line)
+
+        end = "\r" if self.interactive and not finished else "\n"
+        print(line, file=self.stream, end=end, flush=True)
+        interval = _TTY_INTERVAL if self.interactive else _LOG_INTERVAL
+        self.next_update = 0.0 if finished else now + interval
+
+    def close(self) -> None:
+        if self.width:
+            print(file=self.stream)
 
 
-def _assets(directory: pathlib.Path) -> Iterator[pathlib.Path]:
-    # iterdir propagates read failures rather than silently losing a subtree.
-    for path in directory.iterdir():
-        name = path.name.casefold()
+def _assets(
+    directory: pathlib.Path, prefix: str = "data/assets",
+) -> Iterator[zipfile.ZipInfo]:
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            name = entry.name.casefold()
 
-        if (
-            path.is_symlink() or name.startswith(".")
-            or name in _PRIVATE_NAMES or "session" in name
-            or "browser-profile" in name or "cookie" in name
-        ):
-            continue
+            if (
+                name.startswith(".") or name in _PRIVATE_NAMES
+                or "session" in name or "browser-profile" in name
+                or "cookie" in name
+            ):
+                continue
 
-        if path.is_dir():
-            yield from _assets(path)
-        elif path.is_file() and not name.endswith(_SKIP_SUFFIXES):
-            yield path
+            member = f"{prefix}/{entry.name}"
+
+            if entry.is_dir(follow_symlinks=False):
+                yield from _assets(pathlib.Path(entry.path), member)
+            elif (
+                not name.endswith(_SKIP_SUFFIXES)
+                and entry.is_file(follow_symlinks=False)
+            ):
+                info = zipfile.ZipInfo(member)
+                info.compress_type = zipfile.ZIP_STORED
+                info.file_size = entry.stat(follow_symlinks=False).st_size
+                yield info
 
 
 def _logs(settings: Settings) -> Iterator[tuple[pathlib.Path, str]]:
@@ -118,47 +135,87 @@ def _logs(settings: Settings) -> Iterator[tuple[pathlib.Path, str]]:
                 yield path, path.as_posix()
 
 
-def _write_sql(settings: Settings, target: IO[bytes]) -> None:
+def _write_sql(
+    settings: Settings, target: IO[bytes], progress: _Progress,
+) -> None:
+    completed = total = size = 0
+
+    def report() -> None:
+        progress.show(
+            "SQL", completed, total,
+            f"{completed}/{total} tables  {size / _MIB:.1f} MiB",
+        )
+
+    def tables(done: int, count: int) -> None:
+        nonlocal completed, total
+        completed, total = done, count
+        report()
+
     def write(statement: bytes) -> None:
-        target.write(_redact_sql(statement))
+        nonlocal size
+        size += target.write(statement)
 
-    asyncio.run(dump_database(settings.clickhouse, write))
+        if completed < total:
+            report()
+
+    asyncio.run(dump_database(settings.clickhouse, write, on_tables=tables))
 
 
-def _write_log(path: pathlib.Path, target: IO[bytes]) -> None:
-    with path.open("rb") as source:
-        for line in source:
-            if not _LOG_SECRET.search(line):
-                target.write(line)
+def _write_assets(
+    archive: zipfile.ZipFile, assets: pathlib.Path,
+    entries: list[zipfile.ZipInfo], progress: _Progress,
+) -> None:
+    total = sum(info.file_size for info in entries)
+    copied = 0
+    progress.show("Assets", 0, total, f"0/{total / _MIB:.1f} MiB")
+
+    for info in entries:
+        path = assets / info.filename.removeprefix("data/assets/")
+
+        with path.open("rb") as source, archive.open(info, "w") as target:
+            while chunk := source.read(_COPY_CHUNK):
+                copied += target.write(chunk)
+                progress.show(
+                    "Assets", copied, total,
+                    f"{copied / _MIB:.1f}/{total / _MIB:.1f} MiB",
+                )
 
 
 def _pack_zip(
     settings: Settings, assets: pathlib.Path, output: pathlib.Path,
+    progress: _Progress,
 ) -> None:
     # Fast DEFLATE for text. The SQL size is unknown and can exceed 2 GiB.
     with zipfile.ZipFile(
         output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1,
     ) as archive:
-        with archive.open("dank.sql", "w", force_zip64=True) as target:
-            _write_sql(settings, target)
+        # Collect the ZIP directory and byte total during the SQL dump.
+        # Only the main export writes ZIP entries.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            entries = pool.submit(list, _assets(assets))
 
-        for asset in _assets(assets):
-            # Most media is already compressed. A fresh ZipInfo also omits
-            # local file permissions and modification times.
-            relative = asset.relative_to(assets).as_posix()
-            info = zipfile.ZipInfo(f"data/assets/{relative}")
-            info.compress_type = zipfile.ZIP_STORED
-            info.file_size = asset.stat().st_size
+            with archive.open("dank.sql", "w", force_zip64=True) as target:
+                _write_sql(settings, target, progress)
 
-            with asset.open("rb") as source, archive.open(info, "w") as target:
-                shutil.copyfileobj(source, target)
+        _write_assets(archive, assets, entries.result(), progress)
+        logs = list(_logs(settings))
+        progress.show("Logs", 0, len(logs), f"0/{len(logs)} files")
 
-        for path, name in _logs(settings):
-            with archive.open(name, "w", force_zip64=True) as target:
-                _write_log(path, target)
+        for count, (path, name) in enumerate(logs, 1):
+            with (
+                path.open("rb") as source,
+                archive.open(name, "w", force_zip64=True) as target,
+            ):
+                shutil.copyfileobj(source, target, length=_COPY_CHUNK)
+
+            progress.show(
+                "Logs", count, len(logs), f"{count}/{len(logs)} files",
+            )
 
 
-def create_archive(settings: Settings) -> pathlib.Path:
+def create_archive(
+    settings: Settings, *, progress_stream: TextIO | None = None,
+) -> pathlib.Path:
     data = settings.data_dir.expanduser()
     assets = data / "assets"
 
@@ -175,7 +232,10 @@ def create_archive(settings: Settings) -> pathlib.Path:
         tempfile.TemporaryDirectory(dir=backups) as workspace,
     ):
         output = pathlib.Path(workspace, "archive.zip")
-        _pack_zip(settings, assets, output)
+
+        with closing(_Progress(progress_stream)) as progress:
+            _pack_zip(settings, assets, output, progress)
+
         output.chmod(0o600)
         destination.hardlink_to(output)
 
@@ -195,7 +255,9 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        path = create_archive(load_settings(args.config))
+        path = create_archive(
+            load_settings(args.config), progress_stream=sys.stderr,
+        )
     except (ArchiveError, CollectionBusyError) as error:
         parser.exit(1, f"archive: {error}\n")
     except OSError as error:
@@ -205,4 +267,8 @@ def main() -> None:
         parser.exit(1, f"Archive failed ({type(error).__name__})\n")
 
     print(f"Saved {path}")
-    print("Review before sharing. Data and logs may contain private details.")
+    print(
+        "Warning: Archives are not safe to share in most cases. "
+        "SQL and logs may contain credentials and private data.",
+        file=sys.stderr,
+    )
