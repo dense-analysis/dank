@@ -577,6 +577,39 @@ test("YouTube videos, Shorts and community posts fit the mixed feed and play onl
   await expect(page).toHaveURL(initial);
 });
 
+test("wide feeds reflow in reading order while articles stay narrow", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.goto("/");
+  const cards = page.locator(".universal-feed > .post-card");
+  await expect(cards).toHaveCount(posts.length);
+
+  for (const [width, columns] of [
+    [1440, 1],
+    [1920, 2],
+    [3840, 5],
+    [390, 1],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await cards.evaluateAll((elements) =>
+      elements.map((card) => card.getBoundingClientRect().toJSON()),
+    );
+    expect(boxes[columns - 1].top).toBe(boxes[0].top);
+    expect(boxes[columns].top).toBeGreaterThan(boxes[0].top);
+    expect(boxes[columns].left).toBe(boxes[0].left);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+
+  await page.setViewportSize({ width: 3840, height: 900 });
+  await story(page, blog).click();
+  const article = page.locator(".article-page");
+  await expect(article).toBeVisible();
+  expect((await article.boundingBox())?.width).toBeLessThanOrEqual(920);
+});
+
 for (const width of [320, 390, 1440]) {
   test(`mixed feed and quick filters are accessible without page overflow at ${width}px`, async ({
     page,

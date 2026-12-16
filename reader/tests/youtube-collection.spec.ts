@@ -386,6 +386,67 @@ async function recommendationsFixture(page: Page, empty = false) {
   return state;
 }
 
+test("resizing recommendations fills ultrawide rows and keeps details readable", async ({
+  page,
+}) => {
+  const state = await recommendationsFixture(page);
+  const [video, , short, community] = state.data;
+  state.data = [
+    ...Array.from({ length: 30 }, (_, i) => {
+      const id = `V${String(i).padStart(10, "0")}`;
+
+      return {
+        ...item(id, `Video ${i}`),
+        discoveries: video.discoveries,
+      };
+    }),
+    short,
+    community,
+  ];
+  await page.goto(`/?view=youtube&feed=${encodeURIComponent(home)}`);
+  const cards = page.locator(".yt-grid-video .yt-card");
+  await expect(cards).toHaveCount(30);
+  await expect(page.locator(".yt-short")).toHaveCount(1);
+  await expect(page.locator(".yt-post")).toHaveCount(1);
+
+  for (const [width, minimum] of [
+    [1800, 4],
+    [2940, 7],
+    [3840, 10],
+    [7680, 20],
+    [390, 1],
+  ]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await noOverflow(page);
+    const row = await cards.evaluateAll((elements) => {
+      const boxes = elements.map((card) =>
+        card.getBoundingClientRect().toJSON(),
+      );
+
+      return boxes.filter((box) => box.top === boxes[0].top);
+    });
+    expect(row.length).toBeGreaterThanOrEqual(minimum);
+    expect(row[0].width).toBeLessThan(420);
+    expect(row.at(-1)?.right).toBeGreaterThan(width - 60);
+
+    if (width > 1800) {
+      expect(
+        (await page.locator(".yt-short").boundingBox())?.width,
+      ).toBeLessThan(260);
+      expect(
+        (await page.locator(".yt-post").boundingBox())?.width,
+      ).toBeLessThan(500);
+    }
+  }
+
+  await page.setViewportSize({ width: 3840, height: 1080 });
+  await page.getByRole("link", { name: "Video 0", exact: true }).click();
+  await expect(page.locator(".yt-detail-layout")).toBeVisible();
+  expect(
+    (await page.locator(".yt-detail-layout").boundingBox())?.width,
+  ).toBeLessThanOrEqual(1600);
+});
+
 for (const width of [1440, 390, 320]) {
   test(`recommendations retain format and search through details and history at ${width}px`, async ({
     page,

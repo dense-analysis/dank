@@ -146,6 +146,7 @@
   margin: 0;
   list-style: none;
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 740px), 1fr));
   gap: 18px;
 }
 .yt-playlist-entry {

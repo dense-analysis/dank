@@ -96,14 +96,12 @@ input[type="checkbox"] {
   accent-color: var(--green);
 }
 .app-shell {
-  max-width: 1800px;
-  margin: auto;
   min-height: 100vh;
 }
 .sidebar {
   width: 248px;
   position: fixed;
-  inset: 0 auto 0 max(0px, calc((100vw - 1800px) / 2));
+  inset: 0 auto 0 0;
   background: #15181b;
   border-right: 1px solid var(--line);
   padding: 34px 18px 22px;
@@ -1455,6 +1453,27 @@ input[type="checkbox"] {
   display: none;
 }
 @media (min-width: 1800px) {
+  .page-grid:has(.feed-tools, .sources-view) {
+    max-width: none;
+  }
+  .feed-tools,
+  .sources-view > .search-bar {
+    max-width: 920px;
+  }
+  .post-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(660px, 1fr));
+    column-gap: 40px;
+    align-items: start;
+  }
+  .sources-view {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    column-gap: 32px;
+  }
+  .sources-view > :not(.source-row) {
+    grid-column: 1 / -1;
+  }
   .post-open h2 {
     font-size: 23px;
   }

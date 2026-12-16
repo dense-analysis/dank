@@ -181,6 +181,12 @@ presentation. This does not fetch articles or change where Reddit cards open.
 
 ## Collections
 
+On wide screens, the reader fits more cards across each row as you resize the
+window. Feeds run left to right, then top to bottom. Hacker News keeps each
+day on a new row. YouTube videos, Shorts, community posts and playlists each
+use their own card sizes. Opened articles and video details stay centered
+at a limited width.
+
 **All** combines followed blogs, discovered articles, X posts, Reddit discussions,
 Hacker News and YouTube. Sticky quick filters select any combination of **X**,
 **Reddit**, **YouTube** and **Blogs** (including Hacker News); **All sources** clears that
