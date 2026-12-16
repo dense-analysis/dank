@@ -7,9 +7,11 @@ import asyncio
 import datetime as dt
 import pathlib
 import re
-import tarfile
+import shutil
 import tempfile
+import zipfile
 from collections.abc import Iterator
+from typing import IO
 
 from dank.collection_lock import CollectionBusyError, collection_lock
 from dank.config import Settings, load_settings
@@ -116,38 +118,44 @@ def _logs(settings: Settings) -> Iterator[tuple[pathlib.Path, str]]:
                 yield path, path.as_posix()
 
 
-def _add_file(archive: tarfile.TarFile, path: pathlib.Path, name: str) -> None:
-    # Omit the local owner, timestamps and absolute paths from tar headers.
-    info = tarfile.TarInfo(name)
-    info.mode = 0o600
-    info.size = path.stat().st_size
+def _write_sql(settings: Settings, target: IO[bytes]) -> None:
+    def write(statement: bytes) -> None:
+        target.write(_redact_sql(statement))
 
+    asyncio.run(dump_database(settings.clickhouse, write))
+
+
+def _write_log(path: pathlib.Path, target: IO[bytes]) -> None:
     with path.open("rb") as source:
-        archive.addfile(info, source)
+        for line in source:
+            if not _LOG_SECRET.search(line):
+                target.write(line)
 
 
-def _pack(
-    settings: Settings, assets: pathlib.Path, sql: pathlib.Path,
-    output: pathlib.Path,
+def _pack_zip(
+    settings: Settings, assets: pathlib.Path, output: pathlib.Path,
 ) -> None:
-    # Use a low XZ preset since much of the media is already compressed.
-    with tarfile.open(output, "w:xz", preset=1) as archive:
-        _add_file(archive, sql, "dank.sql")
-        sql.unlink()
+    # Fast DEFLATE for text. The SQL size is unknown and can exceed 2 GiB.
+    with zipfile.ZipFile(
+        output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1,
+    ) as archive:
+        with archive.open("dank.sql", "w", force_zip64=True) as target:
+            _write_sql(settings, target)
 
         for asset in _assets(assets):
+            # Most media is already compressed. A fresh ZipInfo also omits
+            # local file permissions and modification times.
             relative = asset.relative_to(assets).as_posix()
-            _add_file(archive, asset, f"data/assets/{relative}")
+            info = zipfile.ZipInfo(f"data/assets/{relative}")
+            info.compress_type = zipfile.ZIP_STORED
+            info.file_size = asset.stat().st_size
 
-        filtered = output.with_name("filtered.log")
+            with asset.open("rb") as source, archive.open(info, "w") as target:
+                shutil.copyfileobj(source, target)
 
         for path, name in _logs(settings):
-            with path.open("rb") as source, filtered.open("wb") as target:
-                for line in source:
-                    if not _LOG_SECRET.search(line):
-                        target.write(line)
-
-            _add_file(archive, filtered, name)
+            with archive.open(name, "w", force_zip64=True) as target:
+                _write_log(path, target)
 
 
 def create_archive(settings: Settings) -> pathlib.Path:
@@ -160,23 +168,14 @@ def create_archive(settings: Settings) -> pathlib.Path:
     backups = pathlib.Path("backups")
     backups.mkdir(mode=0o700, exist_ok=True)
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    destination = backups / f"dank-{stamp}.tar.xz"
+    destination = backups / f"dank-{stamp}.zip"
 
     with (
         collection_lock(data, busy_message="Collection or scrub is active"),
         tempfile.TemporaryDirectory(dir=backups) as workspace,
     ):
-        # Tar needs the uncompressed length before it can write the SQL entry.
-        sql = pathlib.Path(workspace, "dank.sql")
-
-        with sql.open("wb") as target:
-            def write(statement: bytes) -> None:
-                target.write(_redact_sql(statement))
-
-            asyncio.run(dump_database(settings.clickhouse, write))
-
-        output = pathlib.Path(workspace, "archive.tar.xz")
-        _pack(settings, assets, sql, output)
+        output = pathlib.Path(workspace, "archive.zip")
+        _pack_zip(settings, assets, output)
         output.chmod(0o600)
         destination.hardlink_to(output)
 
@@ -189,7 +188,8 @@ class ArchiveError(RuntimeError):
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog="archive", description="Save ClickHouse SQL, assets and logs.",
+        prog="archive",
+        description="Save ClickHouse SQL, assets and logs in a ZIP file.",
     )
     parser.add_argument("--config", default="config.toml")
     args = parser.parse_args()

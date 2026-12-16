@@ -167,7 +167,7 @@ Make defaults to Docker. Add `MODE=native` to run an application command with
 | `make process` | Process collected posts and assets |
 | `make train` | Label category training examples with Decisions; see [categories](docs/features/categories.md) |
 | `make query` | Run `clickhouse-query` with arguments from `ARGS` |
-| `make archive` | [Package ClickHouse SQL, assets and logs](docs/features/database.md#archive-data-for-testing) in a `.tar.xz` under `backups/` |
+| `make archive` | [Package ClickHouse SQL, assets and logs](docs/features/database.md#archive-data-for-testing) in a ZIP file under `backups/` |
 | `make embed` | Run `embed-text` with text from `ARGS` |
 | `make download-model` | Cache the embedding model |
 | `make config` | Create missing configuration for the selected mode, and `postgres-password` |
