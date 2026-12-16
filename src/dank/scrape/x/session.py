@@ -121,12 +121,14 @@ SESSION_STATE = r"""(() => {
         has('[aria-modal="true"], dialog[open]')) return false;
     if (has('[data-testid=SideNav_AccountSwitcher_Button]') &&
         has('[data-testid=AppTabBar_Home_Link]')) return true;
-    // Newer X layouts omit both test IDs. Require independent signed-in
-    // controls in the navigation, never links in a public post.
+    // The Post button can float outside the navigation. Keep Home and
+    // Notifications scoped to navigation and ignore links in posts or dialogs.
     const nav = ':is(header, nav, [role="navigation"], [role="banner"]) ';
+    const composer = 'a[href="/compose/post"]:not(' +
+        'article *, [role="article"] *, [role="dialog"] *)';
     return has(nav + 'a[href="/home"]') &&
         has(nav + 'a[href="/notifications"]') &&
-        (has(nav + 'a[href="/compose/post"]') ||
+        (has(composer) ||
          has('[data-testid="tweetTextarea_0"][contenteditable="true"]'));
 })()""".replace("EMAIL_CODE_FIELDS", json.dumps(EMAIL_CODE_FIELDS)).replace(
     "EMAIL_ADDRESS_FIELDS", json.dumps(EMAIL_ADDRESS_FIELDS),

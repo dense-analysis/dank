@@ -23,6 +23,14 @@ LINKS = """
     <a href="/compose/post">Post</a>
 """
 CURRENT = f"<nav>{LINKS}</nav>"
+SIDEBAR = """
+    <nav>
+        <a href="/home">Home</a>
+        <a href="/notifications">Notifications</a>
+        <a aria-label="Profile">Profile</a>
+    </nav>
+"""
+COMPOSER = '<a href="/compose/post">Post</a>'
 REDDIT = """
     <button id="expand-user-drawer-button">Profile</button>
     <a href="/notifications">Inbox</a>
@@ -50,6 +58,10 @@ async def check_pages(page: zendriver.Tab) -> None:
 
     assert await on_x(OLD) is True
     assert await on_x(CURRENT) is True
+    assert await on_x(SIDEBAR + COMPOSER) is True
+    assert await on_x(SIDEBAR + f"<article>{COMPOSER}</article>") is False
+    dialog = f'<div role="dialog">{COMPOSER}</div>'
+    assert await on_x(SIDEBAR + dialog) is False
     assert await on_x(CURRENT.replace('/compose/post', '/other')) is False
     assert await on_x(f"<article>{LINKS}</article>") is False
     assert await on_x(f"<div hidden>{OLD}{CURRENT}</div>") is False
@@ -70,7 +82,7 @@ async def check_pages(page: zendriver.Tab) -> None:
     assert await detect(
         f"""(() => {{
             queueMicrotask(() => {{
-                document.body.innerHTML = {json.dumps(CURRENT)};
+                document.body.innerHTML = {json.dumps(SIDEBAR + COMPOSER)};
             }});
             return ({x.WAIT_FOR_SESSION_STATE})({x.SESSION_READY}, 1000);
         }})()""", x.X_HOME_URL, "",

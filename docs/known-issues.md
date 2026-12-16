@@ -998,8 +998,11 @@ Coverage: [reader journeys](../reader/tests/reader.spec.ts) and
 On 2026-12-15, X showed Home, Notifications and the post composer while
 the older account switcher and Home test IDs were unavailable. This left
 sign-in waiting and caused a detached-tab traceback when the window closed.
-Login and collection now recognise either layout. Sign-in and verification
-prompts take precedence. A further layout change can still prevent detection.
+On 2026-12-16, the mini showed a separate Post button outside the navigation
+bar. Login and collection now accept that layout alongside the older one.
+Home and Notifications must appear in the navigation. Links to compose a post
+inside an article or dialog do not establish sign-in. Sign-in and verification
+prompts take precedence. Further layout changes can still prevent detection.
 
 The X, Reddit and YouTube login commands close the interactive browser and
 verify the saved session in a fresh browser before reporting success. If the
