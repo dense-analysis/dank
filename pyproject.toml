@@ -32,7 +32,7 @@ dependencies = [
     "bleach==6.2.0",
     "clickhouse-connect==0.8.15",
     "sentence-transformers==5.2.2",
-    "torch==2.10.0",
+    "torch==2.13.0",
     "yt-dlp-ejs==0.8.0",
     "pillow==12.3.0",
     "pydantic==2.14.2",
