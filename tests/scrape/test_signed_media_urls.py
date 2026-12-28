@@ -95,3 +95,45 @@ async def test_genuine_preview_403_still_counts_as_failure(
     assert result[0].local_path == ""
     assert stats.counts["files_failed"] == 1
     assert stats.counts["media_skipped"] == 0
+
+
+@pytest.mark.parametrize("limited", [True, False])
+async def test_cloudflare_image_uses_original_nested_url(
+    memory_path: pathlib.Path, *, limited: bool,
+) -> None:
+    path = (
+        "/_image?href=https%3A%2F%2Fblog.cloudflare.com%2Fimage.png"
+        "&w=64&h=64&f=webp"
+    )
+    requested: list[str] = []
+
+    def respond(target: str) -> bytes:
+        requested.append(target)
+
+        if target != path:
+            return http_reply(HTTPStatus.MOVED_PERMANENTLY, Location=path)
+
+        return http_reply(HTTPStatus.OK, b"image", **{
+            "Content-Type": "image/webp",
+        })
+
+    url = "https://blog.cloudflare.com" + path
+    discovery = AssetDiscovery(
+        "rss", "blog.cloudflare.com", "article", url, "image", None,
+    )
+    token = current_limiter.set(
+        RequestLimiter(ScrapeSettings()) if limited else None,
+    )
+
+    try:
+        async with local_http_client(respond) as session:
+            result = await download_assets(
+                [discovery], assets_dir=memory_path, http_client=session,
+                max_asset_bytes=100,
+            )
+    finally:
+        current_limiter.reset(token)
+
+    assert requested == [path]
+    assert result[0].url == url
+    assert result[0].local_path

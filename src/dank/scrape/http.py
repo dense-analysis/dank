@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, nullcontext
 from contextvars import ContextVar
 from email.utils import parsedate_to_datetime
+from functools import partial
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
@@ -126,6 +127,7 @@ async def http_response(
     headers: dict[str, str] | None = None,
     retry: int = 0, max_redirects: int = 5,
     preserve_url: bool = False,
+    request_timeout: aiohttp.ClientTimeout | None = None,
 ) -> AsyncGenerator[aiohttp.ClientResponse]:
     headers = dict(headers or {})
 
@@ -134,9 +136,14 @@ async def http_response(
 
     limiter = current_limiter.get()
 
+    # Omitting the override keeps the session deadline for normal requests.
+    get = client.get if request_timeout is None else partial(
+        client.get, timeout=request_timeout,
+    )
+
     if limiter is None and not preserve_url:
         with request_metrics(retry=retry > 0):
-            async with client.get(
+            async with get(
                 url, headers=headers, max_redirects=max_redirects,
                 max_field_size=MAX_HEADER_FIELD_BYTES,
             ) as response:
@@ -152,7 +159,7 @@ async def http_response(
                 # https://docs.aiohttp.org/en/stable/client_quickstart.html#passing-parameters-in-urls
                 request_url = URL(url, encoded=True) if preserve_url else url
 
-                async with client.get(
+                async with get(
                     request_url, headers=headers, allow_redirects=False,
                     max_field_size=MAX_HEADER_FIELD_BYTES,
                 ) as response:

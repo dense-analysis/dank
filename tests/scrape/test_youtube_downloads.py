@@ -183,3 +183,54 @@ def test_real_extractor_boundary_does_not_swallow_size_exclusions(
 
     with pytest.raises(AssetSizeExceeded):
         _download_with_yt_dlp(["--max-filesize", "100", "fixture:clip"])
+
+
+def test_media_request_skips_binary_browser_cookie_before_preparation(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    from http.cookiejar import Cookie
+
+    import requests
+    from yt_dlp import YoutubeDL as RealYoutubeDL
+    from yt_dlp.cookies import YoutubeDLCookieJar
+
+    # No browser profile or network. Even an unrelated domain can break
+    # request preparation when the HTTP adapter copies the entire jar.
+    jar = YoutubeDLCookieJar()
+
+    for name, domain, value in (
+        ("valid", "media.test", "ok"),
+        ("opaque", "other.test", b"private-fixture"),
+    ):
+        jar.set_cookie(Cookie(
+            version=0, name=name, value=cast(str, value), port=None,
+            port_specified=False, domain=domain, domain_specified=True,
+            domain_initial_dot=False, path="/", path_specified=True,
+            secure=True, expires=None, discard=True, comment=None,
+            comment_url=None, rest={},
+        ))
+
+    session = requests.Session()
+    session.trust_env = False
+    session.cookies = cast(Any, jar)
+    request = requests.Request("GET", "https://media.test/video")
+
+    def downloader(options: dict[str, Any]):
+        result = RealYoutubeDL(cast(Any, options), auto_init=False)
+        result.cookiejar = jar
+
+        return result
+
+    def extract(*args: object, **kwargs: object) -> dict[str, object]:
+        prepared = session.prepare_request(request)
+        assert prepared.headers["Cookie"] == "valid=ok"
+
+        return {"id": "fixture"}
+
+    monkeypatch.setattr("dank.scrape.assets.audio_video.YoutubeDL", downloader)
+    monkeypatch.setattr(RealYoutubeDL, "extract_info", extract)
+    assert _download_with_yt_dlp([
+        "--cookies-from-browser", "chromium", "https://media.test/video",
+    ]) == {"id": "fixture"}
+    assert "private-fixture" not in caplog.text
+    assert "other.test" not in caplog.text

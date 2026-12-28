@@ -47,6 +47,7 @@ from dank.scrape.youtube.ytdlp_listings import (
     collect_listing,
 )
 from dank.storage.clickhouse import QueryResult
+from tests.scrape.test_youtube_playlist_lockups import card
 from tests.worker import MemoryProcess, write_message
 
 CHANNEL = "https://www.youtube.com/@example/videos"
@@ -159,6 +160,30 @@ def test_hype_uses_ranked_lockups_from_the_requested_playlist() -> None:
 
     with pytest.raises(ValueError, match="scoped playlist"):
         _hype_content(data, [selected], selected, "PLwrong")
+
+
+def test_hype_direct_cards_require_matching_header_and_watch_action() -> None:
+    first = card(VIDEO, "first", playlist="OLtest")
+    second = card("zyxwvutsrqp", "second", playlist="OLtest")
+    foreign = card("abcdefghijl", "other", playlist="OLother")
+    selected = {"selected": True, "content": {"sectionListRenderer": {
+        "contents": [{"itemSectionRenderer": {"contents": [
+            first, foreign, renderer("suggested1"), second,
+        ]}}],
+    }}}
+    data = {"header": {"playlistHeaderRenderer": {"playlistId": "OLtest"}}}
+
+    assert _hype_content(data, [selected], selected, "OLtest") == [
+        first, second,
+    ]
+
+    with pytest.raises(ValueError, match="scoped playlist"):
+        _hype_content(data, [selected], selected, "OLother")
+
+    first["lockupViewModel"]["contentId"] = "differentID"
+
+    with pytest.raises(ValueError, match="membership card"):
+        _hype_content(data, [selected], selected, "OLtest")
 
 
 @pytest.mark.parametrize("authenticated", [False, True])

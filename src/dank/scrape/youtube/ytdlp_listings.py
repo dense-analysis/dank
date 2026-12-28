@@ -37,6 +37,7 @@ from .payloads import (
     renderers,
     text,
 )
+from .playlist_lockups import lockup_page_items, watch_endpoint
 from .playlists import LIBRARY_URL, discover_playlists, playlist_id
 from .ytdlp_playlists import select_playlist_tab
 from .ytdlp_worker import (
@@ -259,7 +260,7 @@ def _hype_content(
 ) -> object:
     header = as_dict(as_dict(data.get("header")).get("playlistHeaderRenderer"))
 
-    if header.get("playlistId") == identifier:
+    if identifier and header.get("playlistId") == identifier:
         # Hype also serves a ranked linear layout of video lockups.
         layouts = [
             {"linearLayoutViewModel": layout}
@@ -270,6 +271,27 @@ def _hype_content(
 
         if layouts:
             return layouts
+
+        # Some Top 100 pages use direct cards without the usual VL target.
+        # Verify membership on each primary watch action, never a nested menu.
+        section = as_dict(
+            as_dict(selected.get("content")).get("sectionListRenderer"),
+        )
+
+        if section.get("targetId") != "VL" + identifier:
+            cards = [
+                {"lockupViewModel": card}
+                for item in section.get("contents", [])
+                if (group := as_dict(as_dict(item).get("itemSectionRenderer")))
+                for entry in group.get("contents", [])
+                if (card := as_dict(as_dict(entry).get("lockupViewModel")))
+                and watch_endpoint(card).get("playlistId") == identifier
+            ]
+
+            if cards:
+                members, _ = lockup_page_items(cards, identifier)
+
+                return list(members)
 
     return select_playlist_tab(data, tabs, identifier)["content"]
 

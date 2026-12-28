@@ -239,3 +239,42 @@ async def test_archive_failure_does_not_stop_listing_collection(
     )]
     assert batches == [ScrapeBatch([], [])]
     client.insert_rows.assert_not_awaited()
+
+
+async def test_redirect_loop_stops_only_remaining_archive_lookups(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    @asynccontextmanager
+    async def response(client: Any, url: str) -> AsyncGenerator[Any]:
+        name = parse_qs(urlsplit(url).query)['subreddit'][0]
+        calls.append(name)
+
+        if name == 'loop':
+            raise aiohttp.TooManyRedirects(
+                cast(Any, SimpleNamespace(real_url=url)), (),
+            )
+
+        result = AsyncMock()
+        result.raise_for_status = lambda: None
+        result.text.return_value = archive_payload(name)
+        yield result
+
+    monkeypatch.setattr(totals, 'http_response', response)
+    stats = SourceMetrics(1, SourceConfig('reddit.com', ()))
+    token = current_source.set(stats)
+
+    try:
+        estimates = [item async for item in scrape_community_totals(
+            cast(Any, None), ('ok', 'loop', 'later'),
+        )]
+    finally:
+        current_source.reset(token)
+
+    assert calls == ['ok', 'loop']
+    assert [item.community for item in estimates] == ['ok']
+    assert stats.counts['fetch_failures'] == 1
+    assert [item.community async for item in scrape_community_totals(
+        cast(Any, None), ('later',),
+    )] == ['later']

@@ -8,6 +8,7 @@ import logging
 import optparse
 import pathlib
 import tempfile
+from http.cookiejar import CookieJar
 from typing import TYPE_CHECKING, NamedTuple, Self, cast
 from urllib.parse import urlsplit
 
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
         ydl_opts: dict[str, object]
 
     class YoutubeDL:
+        cookiejar: CookieJar
+
         def __init__(
             self,
             params: dict[str, object] | None=None,
@@ -238,6 +241,22 @@ def _cookies_from_browser_argument(
     return f"{COOKIES_BROWSER_NAME}:{resolved_profile}"
 
 
+def _discard_binary_cookies(jar: CookieJar) -> None:
+    # The macOS browser importer can return opaque bytes. Requests merges
+    # the whole jar, including unrelated domains, before preparing a URL.
+    # Only change yt-dlp's in-memory copy. Never decode or log opaque values.
+    invalid = [c for c in jar if isinstance(c.value, bytes)]
+
+    for cookie in invalid:
+        jar.clear(cookie.domain, cookie.path, cookie.name)
+
+    if invalid:
+        logger.warning(
+            "Ignored %d non-text browser cookies for media download",
+            len(invalid),
+        )
+
+
 def _download_with_yt_dlp(arguments: list[str]) -> dict[str, object] | None:
     parsed_options = parse_options(arguments)
 
@@ -260,6 +279,9 @@ def _download_with_yt_dlp(arguments: list[str]) -> dict[str, object] | None:
 
     try:
         with YoutubeDL(parsed_options.ydl_opts) as downloader:
+            if parsed_options.ydl_opts.get("cookiesfrombrowser"):
+                _discard_binary_cookies(downloader.cookiejar)
+
             info = downloader.extract_info(
                 parsed_options.urls[0], download=True,
             )

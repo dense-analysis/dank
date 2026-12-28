@@ -80,6 +80,14 @@ async def scrape_community_totals(
                     payload = await response.text()
 
             total = _parse_total(payload, community, url)
+        except aiohttp.TooManyRedirects:
+            count("fetch_failures")
+            logger.warning(
+                "Arctic Shift redirect loop for r/%s. Deferring remaining "
+                "totals and keeping saved estimates", community,
+            )
+
+            return
         except (aiohttp.ClientError, TimeoutError, HostCooldownError) as error:
             count("fetch_failures")
             logger.warning(

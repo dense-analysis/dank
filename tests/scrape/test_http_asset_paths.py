@@ -7,6 +7,7 @@ import os
 import pathlib
 from typing import Any, cast
 
+import aiohttp
 import pytest
 
 from dank.model import AssetDiscovery
@@ -38,9 +39,11 @@ class _Response:
 class _Client:
     def __init__(self) -> None:
         self.calls = 0
+        self.options: dict[str, object] = {}
 
     def get(self, url: str, **kwargs: object) -> _Response:
         self.calls += 1
+        self.options = kwargs
 
         return _Response(url.encode())
 
@@ -144,3 +147,28 @@ async def test_cancelled_batch_stops_its_other_downloads(
         )
 
     assert stopped.is_set()
+
+
+@pytest.mark.parametrize("kind", ["audio", "video", "image"])
+async def test_only_direct_streams_get_longer_bounded_downloads(
+    memory_path: pathlib.Path, kind: str,
+) -> None:
+    client = _Client()
+    result = await download_file_http(
+        discovery=AssetDiscovery(
+            "rss", "example.test", "post", "https://example.test/file",
+            kind, None,
+        ),
+        target_dir=memory_path, http_client=cast(Any, client),
+        max_asset_bytes=1024, timestamp=datetime.datetime.now(datetime.UTC),
+    )
+    assert result is not None
+
+    if kind == "image":
+        assert "timeout" not in client.options
+    else:
+        timeout = client.options["timeout"]
+        assert isinstance(timeout, aiohttp.ClientTimeout)
+        assert timeout.total == 180
+        assert timeout.connect == 20
+        assert timeout.sock_read == 30

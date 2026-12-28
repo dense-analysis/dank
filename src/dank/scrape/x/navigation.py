@@ -138,14 +138,19 @@ async def select_account_suggestion(
     raise TimeoutError(f"X search could not select @{handle}")
 
 
+class _MissingSuggestion(TimeoutError):
+    """The popup opened but did not offer the exact handle."""
+
+
 async def navigate_to_account(page: zendriver.Tab, handle: str) -> None:
     """Switch profiles through X's router without reloading the document."""
     await check_login_required(page)
     await page.activate()
+    query = f"@{handle}"
 
     for attempt in range(1, 3):
         try:
-            await search_for_account(page, handle, retry=attempt > 1)
+            await search_for_account(page, handle, query, retry=attempt > 1)
 
             return
         except TimeoutError as error:
@@ -154,6 +159,11 @@ async def navigate_to_account(page: zendriver.Tab, handle: str) -> None:
             if attempt == 2:
                 raise
 
+            if isinstance(error, _MissingSuggestion):
+                # Change only the search term. The exact avatar, selection
+                # and destination checks still use the configured handle.
+                query = handle
+
             logger.info(
                 "X search @%s: %s; retrying search once",
                 handle, error,
@@ -161,7 +171,7 @@ async def navigate_to_account(page: zendriver.Tab, handle: str) -> None:
 
 
 async def search_for_account(
-    page: zendriver.Tab, handle: str, *, retry: bool,
+    page: zendriver.Tab, handle: str, query: str, *, retry: bool,
 ) -> None:
     stage = "focusing search"
 
@@ -191,7 +201,7 @@ async def search_for_account(
 
                 await asyncio.sleep(TYPEAHEAD_POLL_SECONDS)
 
-            await search.send_keys(f"@{handle}")
+            await search.send_keys(query)
 
             stage = "opening suggestions"
             logger.info(
@@ -240,6 +250,9 @@ async def search_for_account(
         logger.info("X search @%s: interrupted while %s", handle, stage)
         raise
     except TimeoutError as error:
+        if not retry and stage == "waiting for exact suggestion":
+            raise _MissingSuggestion(f"X search @{handle}: {stage}") from error
+
         raise TimeoutError(f"X search @{handle}: {stage}") from error
 
 

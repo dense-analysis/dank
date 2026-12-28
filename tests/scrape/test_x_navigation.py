@@ -130,7 +130,9 @@ async def test_missing_exact_result_times_out_without_clicking(
     with pytest.raises(TimeoutError):
         await navigate_to_account(page, "writer")
 
-    assert search.send_keys.await_count == 2
+    assert [call.args[0] for call in search.send_keys.await_args_list] == [
+        "@writer", "writer",
+    ]
     search.click.assert_awaited_once()
     page.get.assert_not_awaited()
 

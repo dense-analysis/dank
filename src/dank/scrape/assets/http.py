@@ -20,6 +20,9 @@ from dank.thumbnails import thumbnail_signature, thumbnail_suffix
 from .limits import AssetSizeExceeded
 
 logger = logging.getLogger(__name__)
+# Large direct streams may progress well beyond the page request deadline.
+# Bound both the whole transfer and pauses between reads.
+STREAM_TIMEOUT = aiohttp.ClientTimeout(total=180, connect=20, sock_read=30)
 
 
 def http_asset_path(target_dir: pathlib.Path, url: str) -> pathlib.Path:
@@ -126,12 +129,25 @@ async def _download_candidates(
         )
 
         try:
+            # Cloudflare redirects rewritten nested URLs back to their
+            # escaped form. Keep the publisher's query bytes on every hop.
+            parsed = urlsplit(url)
+            preserve = parsed.hostname in {
+                "preview.redd.it", "external-preview.redd.it",
+            } or (
+                parsed.hostname == "blog.cloudflare.com"
+                and parsed.path == "/_image"
+            )
+
             async with http_response(
                 client, canonical_media_url(url),
                 headers=_referrer_headers(discovery),
-                preserve_url=urlparse(url).hostname in {
-                    "preview.redd.it", "external-preview.redd.it",
-                },
+                preserve_url=preserve,
+                request_timeout=(
+                    STREAM_TIMEOUT
+                    if discovery.asset_type in {"audio", "video"}
+                    else None
+                ),
             ) as response:
                 response.raise_for_status()
                 await _stream_response(response, temp_path, max_asset_bytes)

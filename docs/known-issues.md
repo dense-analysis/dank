@@ -106,6 +106,36 @@ within five seconds. See
 [saved source tests](../tests/api/sources/test_router.py) and
 [refresh job tests](../tests/api/refresh/test_router.py).
 
+## Media, listings and optional metadata failures
+
+DANK drops binary cookie values from yt-dlp’s in-memory browser import before
+preparing media requests. An opaque value from an unrelated site could stop
+the entire HTTP request with a `startswith` type error. Saved browser data
+is unchanged. Media that needs a valid session, was removed or is otherwise
+unavailable can still fail. Cloudflare blog `/_image` requests now keep the
+original escaping on the nested URL to avoid repeated canonical redirects.
+Direct audio and video downloads allow up to three minutes per request, with
+a 20-second connection limit and a 30-second idle read limit. File-size
+limits still apply. See the [stream tests](../tests/scrape/test_http_asset_paths.py),
+[media tests](../tests/scrape/test_youtube_downloads.py) and
+[URL tests](../tests/scrape/test_signed_media_urls.py).
+
+YouTube Hype can return the Top 100 as direct cards without the usual playlist
+section identifier. DANK checks the header, playlist and video IDs on each
+card’s watch action before collecting those rankings. A public listing check
+returned 100 matching cards. Personal playlists that end before their reported
+count remain partial. See the [listing tests](../tests/scrape/test_youtube_ytdlp_listings.py).
+
+When X opens a suggestion list without the exact account, the existing single
+retry searches without the leading `@`. The exact handle, committed selection
+and profile route must still match. A missing suggestion still causes a
+timeout. See the [navigation tests](../tests/scrape/test_x_navigation.py).
+
+A redirect loop on Arctic Shift stops the remaining optional total lookups
+for that batch. DANK records a fetch failure, preserves previous estimates
+and continues collecting Reddit posts. A subsequent refresh can try again.
+See the [archive tests](../tests/scrape/test_reddit_totals.py).
+
 ## Blocked Reddit collection and cancellation
 
 The 2026-10-19 run `c01507f1` saved 3,044 posts, but spent its last 33 minutes
