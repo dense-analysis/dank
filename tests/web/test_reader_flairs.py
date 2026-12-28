@@ -83,9 +83,10 @@ def test_filter_applies_after_the_latest_whole_snapshot_is_selected() -> None:
     )
     # Filtering raw captures before aggregation would revive historical flairs
     # when a newer capture clears, changes or malforms the flair value.
-    assert "argMax(payload, scraped_at) AS latest_payload" in query
-    assert "JSONType(latest_payload, 'link_flair_text') = 'String'" in query
-    assert "GROUP BY post_id)) WHERE flair IN %(flairs)s" in query
+    assert "argMax(payload" not in query
+    assert "JSONType(payload, 'link_flair_text') = 'String'" in query
+    assert "(post_id, scraped_at) IN (SELECT post_id, max(scraped_at)" in query
+    assert "GROUP BY post_id) WHERE flair IN %(flairs)s" in query
     assert params["flairs"] == ["New Model"]
     assert query.count("%(flairs)s") == 1
 

@@ -237,7 +237,7 @@ test("refresh collects only the community and holds updates until accepted while
     status: "completed",
     message: "1 post saved.",
     posts_saved: 1,
-    finished_at: "2026-10-22T10:01:00Z",
+    finished_at: new Date().toISOString(),
   };
   await expect(
     page.getByRole("button", { name: /^Show updates for / }),
@@ -502,6 +502,33 @@ test("recommendations refresh collects the whole homepage while retaining reader
   await expect(refresh).toBeDisabled();
 });
 
+test("an old successful refresh does not mask a Sources error", async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  state.jobs = [
+    refreshJob({
+      status: "completed",
+      finished_at: new Date(Date.now() - 86_400_000).toISOString(),
+    }),
+  ];
+  await page.route("**/api/reader/sources", (route) =>
+    route.fulfill({
+      status: 503,
+      json: {
+        error: "Collection unavailable",
+        code: "unavailable",
+        fields: [],
+      },
+    }),
+  );
+  await page.goto("/?view=sources");
+  await expect(
+    page.getByRole("heading", { name: "Unable to load sources" }),
+  ).toBeVisible();
+  await expect(page.getByText("Refresh complete")).toHaveCount(0);
+});
+
 test("collapsed progress announces completion and offers updates", async ({
   page,
 }) => {
@@ -699,7 +726,7 @@ test("each completed refresh opens its own destination and dismisses only that r
   const done = {
     message: "1 post saved.",
     created_at: "2026-10-22T10:00:00Z",
-    finished_at: "2026-10-22T10:01:00Z",
+    finished_at: new Date().toISOString(),
     posts_saved: 1,
   };
   state.jobs = [
@@ -816,7 +843,7 @@ test("a compact completed result identifies its destination without overflowing"
       status: "completed",
       message: "1 post saved.",
       created_at: "2026-10-22T10:00:00Z",
-      finished_at: "2026-10-22T10:01:00Z",
+      finished_at: new Date().toISOString(),
       posts_saved: 1,
     }),
   ];
@@ -852,7 +879,7 @@ for (const width of [320, 1280]) {
         status,
         message: "Saved refresh result.",
         created_at: "2026-10-22T10:00:00Z",
-        finished_at: "2026-10-22T10:01:00Z",
+        finished_at: new Date().toISOString(),
         posts_saved: status === "failed" ? 0 : 1,
       }),
     );

@@ -25,11 +25,8 @@ def build_youtube_query(
     )
     params: dict[str, Any] = {"limit": filters.limit + 1}
     conditions: list[str] = []
-    table = _metadata_items(
-        _items_table(filters, snapshot_time), prefer_metadata=(
-            filters.feed == "linked"
-            or bool(filters.item_id and not filters.feed)
-        ),
+    table = _listing_table(
+        filters, snapshot_time, count=count, paginate=paginate,
     )
 
     if snapshot_time:
@@ -101,7 +98,42 @@ def build_youtube_query(
     return f"SELECT {select} FROM ({table}){where}{order}", params
 
 
-def _feed_items(filters: YouTubeFilters, snapshot_time: str = "") -> str:
+def _listing_table(
+    filters: YouTubeFilters, snapshot_time: str, *,
+    count: bool, paginate: bool,
+) -> str:
+    simple_feed = (
+        filters.feed != "linked" and not filters.item_id
+        and not filters.q and not filters.channel
+        and filters.channel_scope != "configured"
+    )
+
+    # Totals over ordinary feeds need only the latest kind per item.
+    if count and simple_feed:
+        return (
+            "SELECT item_id, argMax(d.kind, d.observed_at) AS kind "
+            "FROM youtube_discoveries AS d"
+            f"{_feed_where(filters, snapshot_time)} GROUP BY item_id"
+        )
+
+    first_page = (
+        simple_feed and paginate and not filters.cursor
+        and filters.sort == "newest"
+    )
+    items = (
+        _feed_items(filters, snapshot_time, first_page=True)
+        if first_page else _items_table(filters, snapshot_time)
+    )
+
+    return _metadata_items(
+        items, prefer_metadata=(
+            filters.feed == "linked"
+            or bool(filters.item_id and not filters.feed)
+        ),
+    )
+
+
+def _feed_where(filters: YouTubeFilters, snapshot_time: str) -> str:
     # Ranked feeds retain one captured run; home recommendations span history.
     # Apply the fixed cutoff before selecting each item's latest observation.
     snapshot_bound = (
@@ -130,6 +162,36 @@ def _feed_items(filters: YouTubeFilters, snapshot_time: str = "") -> str:
             "parseDateTime64BestEffort(%(snapshot_time)s, 3)"
         )
 
+    return where
+
+
+def _latest_discoveries(where: str, boundary: str = "") -> str:
+    # Use narrow keys for the history scan. Repeat the scope for ties across
+    # feeds, keeping all ranks at the latest timestamp for position selection.
+    return (
+        "FROM youtube_discoveries AS d PREWHERE (d.item_id, d.observed_at) "
+        "IN (SELECT item_id, max(d.observed_at) FROM youtube_discoveries AS d"
+        f"{where} GROUP BY item_id{boundary}){where} GROUP BY item_id"
+    )
+
+
+def _feed_items(
+    filters: YouTubeFilters, snapshot_time: str = "", *,
+    first_page: bool = False,
+) -> str:
+    where = _feed_where(filters, snapshot_time)
+    boundary = ""
+
+    if first_page:
+        # Include the entire last timestamp. Only the payload tells us how
+        # to order tied discoveries, and a page can split a single capture.
+        if filters.kind:
+            boundary = " HAVING argMax(d.kind, d.observed_at) = %(kind)s"
+
+        boundary += (
+            " ORDER BY max(d.observed_at) DESC LIMIT %(limit)s WITH TIES"
+        )
+
     position = (
         "if(d.feed_kind != 'hype' AND "
         "JSONExtractUInt(d.payload, 'discovery', 'position') > 0, "
@@ -143,7 +205,7 @@ def _feed_items(filters: YouTubeFilters, snapshot_time: str = "") -> str:
         "argMax(d.payload, d.observed_at) AS payload, '' AS search_text, "
         f"argMax({position}, (d.observed_at, -toInt64({position}))) "
         "AS position, toUInt64(0) AS reference_count "
-        f"FROM youtube_discoveries AS d{where} GROUP BY item_id"
+        + _latest_discoveries(where, boundary)
     )
 
 
@@ -175,8 +237,8 @@ def _linked_items(snapshot_time: str = "") -> str:
         "LEFT JOIN ("
         "SELECT item_id, argMax(d.kind, d.observed_at) AS kind, "
         "argMax(d.payload, d.observed_at) AS payload "
-        f"FROM youtube_discoveries AS d{discovered_bound} GROUP BY item_id"
-        ") AS discovered ON discovered.item_id = "
+        + _latest_discoveries(discovered_bound)
+        + ") AS discovered ON discovered.item_id = "
         "concat('video:', links.video_id)"
     )
 

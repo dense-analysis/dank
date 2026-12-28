@@ -166,6 +166,11 @@ async def test_process_source_posts_only_selects_unprocessed_posts() -> None:
     assert "LIMIT 1 BY post_id" in client.query
     assert "LEFT JOIN" in client.query
     assert "raw.scraped_at > processed.updated_at" in client.query
+    keys, reads = client.query.split(") SELECT raw.domain", 1)
+    assert "max(scraped_at)" in keys
+    assert "payload" not in keys
+    assert "PREWHERE domain = %(domain)s AND (post_id, scraped_at) IN" in reads
+    assert reads.index("processed.updated_at") < reads.index("LIMIT 1 BY")
     assert client.params["reprocess"] is False
 
 
@@ -179,10 +184,12 @@ async def test_reprocess_keeps_domain_and_age_bounds() -> None:
     )
 
     assert "WHERE %(reprocess)s OR" in client.query
-    assert (
-        "WHERE domain = %(domain)s AND NOT is_reference "
-        "AND scraped_at >= %(since)s"
-    ) in client.query
+    assert client.query.count(
+        "domain = %(domain)s AND scraped_at >= %(since)s",
+    ) == 2
+    assert "AND source = 'x' WHERE NOT is_reference" in client.query
+    assert "AND source != 'x'" in client.query
+    assert "WHERE NOT is_reference LIMIT 1 BY post_id" in client.query
     assert "LIMIT 1 BY post_id" in client.query
     assert client.params == {
         "domain": "publisher.test", "since": since, "reprocess": True,

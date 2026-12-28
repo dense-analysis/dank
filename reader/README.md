@@ -90,10 +90,10 @@ videos are refreshed through their original sources.
 A compact notice below the header counts running and waiting collections separately
 while you keep reading. Expand it for details; it stays clear of the page content. It survives navigation and reconnects after a page reload.
 **Show updates** on a completed result opens that refreshed source, community,
-channel or post with its newly saved content. Each result stays available until
-you open or dismiss it; collection does not replace the content on screen
-automatically. Partial, failed and interrupted refreshes remain explicit, with
-saved content still available.
+channel or post with its newly saved content. Success notices expire after one hour or
+when you open or dismiss them. They report reader requests independently of
+scheduled collection. Partial, failed and interrupted notices remain available
+for review. Collection leaves the content on screen in place.
 
 Presentation should be consistent across sources even when collection methods
 such as RSS, APIs and browser scraping differ. Equivalent content uses shared

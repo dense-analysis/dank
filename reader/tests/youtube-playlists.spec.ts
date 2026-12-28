@@ -115,7 +115,7 @@ async function fixture(page: Page) {
           status: "completed",
           message: "Playlist checked",
           created_at: playlist.checked_at,
-          finished_at: playlist.checked_at,
+          finished_at: new Date().toISOString(),
           posts_saved: 0,
         });
         state.jobs = [job];

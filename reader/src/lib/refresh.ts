@@ -211,6 +211,15 @@ export function refreshActive(job: RefreshJob): boolean {
   return ["queued", "running", "processing"].includes(job.status);
 }
 
+// The notice refers to a reader action, not the scheduled collector's health.
+const successNoticeLifetime = 60 * 60 * 1000;
+
+export function refreshNoticeExpired(job: RefreshJob, now: number): boolean {
+  if (job.status !== "completed" || !job.finished_at) return false;
+
+  return now - Date.parse(job.finished_at) >= successNoticeLifetime;
+}
+
 export async function fetchRefreshJobs(
   signal?: AbortSignal,
 ): Promise<RefreshJob[]> {

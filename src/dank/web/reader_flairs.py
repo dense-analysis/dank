@@ -13,15 +13,16 @@ FLAIR_WHITESPACE_PATTERN = (
     r"|[\s\p{Z}\x{000B}\x{001C}-\x{001F}\x{0085}]+$"
 )
 REDDIT_COMMUNITY_SQL = "lowerUTF8(extract(url, '/r/([^/]+)/comments/'))"
-# Aggregate the whole snapshot first: missing, cleared or malformed newer
-# payloads must never restore a flair from an older capture.
+# Pick the latest keys before reading JSON. A missing or malformed flair in
+# the newest snapshot must clear the label, even if an older one was valid.
 LATEST_REDDIT_FLAIRS_SQL = (
-    "SELECT post_id, replaceRegexpAll(if("
-    "JSONType(latest_payload, 'link_flair_text') = 'String', "
-    "JSONExtractString(latest_payload, 'link_flair_text'), ''), "
-    "%(flair_whitespace)s, '') AS flair FROM ("
-    "SELECT post_id, argMax(payload, scraped_at) AS latest_payload "
-    "FROM raw_posts WHERE domain = 'reddit.com' GROUP BY post_id)"
+    "SELECT post_id, replaceRegexpAll(any(if("
+    "JSONType(payload, 'link_flair_text') = 'String', "
+    "JSONExtractString(payload, 'link_flair_text'), '')), "
+    "%(flair_whitespace)s, '') AS flair FROM raw_posts "
+    "PREWHERE domain = 'reddit.com' AND (post_id, scraped_at) IN ("
+    "SELECT post_id, max(scraped_at) FROM raw_posts "
+    "WHERE domain = 'reddit.com' GROUP BY post_id) GROUP BY post_id"
 )
 
 

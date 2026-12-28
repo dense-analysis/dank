@@ -6,6 +6,7 @@ import {
   type RefreshScope,
   refreshContext,
   refreshDestination,
+  refreshNoticeExpired,
   refreshScopeKey,
   startRefresh,
 } from "./refresh";
@@ -22,6 +23,19 @@ const job: RefreshJob = refreshJob({
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("expires only successful refreshes after an hour", () => {
+  const finished_at = "2026-10-22T10:01:00Z";
+  const done = refreshJob({ status: "completed", finished_at });
+  const expiry = Date.parse("2026-10-22T11:01:00Z");
+  expect(refreshNoticeExpired(done, expiry - 1)).toBe(false);
+  expect(refreshNoticeExpired(done, expiry)).toBe(true);
+  expect(refreshNoticeExpired(job, expiry)).toBe(false);
+
+  for (const status of ["partial", "failed", "interrupted"] as const) {
+    expect(refreshNoticeExpired({ ...done, status }, expiry)).toBe(false);
+  }
+});
 
 describe("contextual collection scope", () => {
   it.each([

@@ -41,6 +41,37 @@ def test_queries_filter_before_deduplicating_feed_appearances() -> None:
     assert params["limit"] == 11
 
 
+def test_latest_discovery_keys_bound_payload_reads_and_preserve_rank_ties():
+    filters = YouTubeFilters(kind="short", limit=10)
+    page, params = build_youtube_query(filters)
+    assert "PREWHERE (d.item_id, d.observed_at) IN" in page
+    assert "HAVING argMax(d.kind, d.observed_at) = %(kind)s" in page
+    assert "ORDER BY max(d.observed_at) DESC LIMIT %(limit)s WITH TIES" in page
+    assert params["limit"] == 11
+    assert "position ASC, item_id DESC LIMIT" in page
+
+    count, _ = build_youtube_query(filters, count=True)
+    assert "payload" not in count
+    assert "LIMIT" not in count
+    assert "argMax(d.kind, d.observed_at)" in count
+
+    for selection in (
+        filters._replace(q="keyword"), filters._replace(channel="channel"),
+        filters._replace(channel_scope="configured"),
+    ):
+        for counting in (False, True):
+            query, _ = build_youtube_query(selection, count=counting)
+            assert "WITH TIES" not in query
+            assert "payload" in query
+
+    cursor = encode_youtube_cursor(
+        filters, "2026-10-17T10:00:00+00:00", "video:AbCdEfGhIjK", 1,
+    )
+    continuation, _ = build_youtube_query(filters._replace(cursor=cursor))
+    assert "WITH TIES" not in continuation
+    assert "WITH TIES" not in build_youtube_query(filters, paginate=False)[0]
+
+
 def test_linked_queries_use_index_and_do_not_rescan_raw_payloads() -> None:
     query, _ = build_youtube_query(YouTubeFilters(feed="linked"))
     assert "FROM youtube_reference_evidence FINAL GROUP BY video_id" in query

@@ -806,6 +806,7 @@ export function App() {
                     />
                   ) : sources.isError ? (
                     <ErrorState
+                      title="Unable to load sources"
                       message={sources.error.message}
                       retry={() => void sources.refetch()}
                     />
@@ -1108,16 +1109,18 @@ function Loading() {
   );
 }
 function ErrorState({
+  title = "Unable to load stories",
   message,
   retry,
 }: {
+  title?: string;
   message: string;
   retry: () => void;
 }) {
   return (
     <div className="empty-state" role="alert">
       <CircleAlert size={30} strokeWidth={1.3} />
-      <h2>Unable to load stories</h2>
+      <h2>{title}</h2>
       <p>{message}</p>
       <button type="button" className="secondary-button" onClick={retry}>
         <RefreshCw size={15} /> Try again

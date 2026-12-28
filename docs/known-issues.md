@@ -9,6 +9,19 @@ Open-work consolidation: **2026-10-27**. Observations below retain their origina
 Publisher examples describe observed captures, not a claim that a site always fails. “Mitigated”
 means a fallback exists; “handled” means the specific case has a tested fix.
 
+## Memory use with long capture histories
+
+Repeated captures can make sorting or aggregating whole JSON records exceed
+ClickHouse memory limits. Processing selects outstanding capture keys before
+loading post bodies. Reddit flair counts and YouTube feeds also select the
+latest keys first. YouTube keeps all ties at the first page boundary to
+preserve discovery order. Filtered searches and large reprocessing runs can
+still require substantial memory. A failed processing run can delay collection
+until recovery succeeds. Check the run logs separately from reader refresh
+notices. See the [processing](../tests/process/test_process_runner.py),
+[flair](../tests/web/test_reader_flairs.py) and
+[YouTube](../tests/web/test_reader_youtube.py) regression tests.
+
 ## Scrubbed raw captures and media
 
 `make scrub ARGS='--age 30d'` removes raw rows by capture time and media by its

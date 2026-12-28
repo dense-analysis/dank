@@ -82,6 +82,8 @@ def test_external_articles_require_saved_provenance_and_publisher_identity():
     assert "= domainWithoutWWW(url)" in query
     assert "post_reference_evidence" in query
     assert "evidence.observed_at <= origin.updated_at" in query
+    assert "min(observed_at) AS observed_at" in query
+    assert "GROUP BY url, domain, post_id" in query
     assert "alias.observed_at <= target.updated_at" in query
     assert "capture.scraped_at <= target.updated_at" in query
     assert "collection_origin" in query

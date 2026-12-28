@@ -7,6 +7,7 @@ import {
   type RefreshJob,
   refreshActive,
   refreshDestination,
+  refreshNoticeExpired,
   startRefresh,
 } from "../lib/refresh";
 import type { PostPage } from "../lib/types";
@@ -77,7 +78,10 @@ export function useRefresh(navigate: (params: URLSearchParams) => void) {
   });
   const jobs = query.data ?? [];
   const visible = jobs.filter(
-    (job) => refreshActive(job) || !dismissed.includes(job.id),
+    (job) =>
+      refreshActive(job) ||
+      (!dismissed.includes(job.id) &&
+        !refreshNoticeExpired(job, query.dataUpdatedAt)),
   );
 
   function dismiss(ids: string[]) {

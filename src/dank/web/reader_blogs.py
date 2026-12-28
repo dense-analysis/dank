@@ -15,12 +15,21 @@ BLOG_CONDITION = """source IN ('rss', 'linked_article', 'hacker_news')
 
 # Archived references remain valid provenance after a feed post changes, but
 # observations newer than the processed source/target versions are not visible.
-EXTERNAL_BLOG_KEYS_SQL = """
+# Only the first sighting of each URL alias is needed to test whether it
+# already existed at the target version. Avoid joining every repeat capture.
+EXTERNAL_BLOG_KEYS_SQL = f"""
 SELECT DISTINCT target.domain, target.post_id
 FROM post_reference_evidence AS evidence FINAL
 INNER JOIN (SELECT domain, post_id, updated_at FROM posts FINAL) AS origin
     ON origin.domain = evidence.domain AND origin.post_id = evidence.post_id
-INNER JOIN post_urls AS alias FINAL ON alias.url = evidence.target_url
+INNER JOIN (
+    SELECT url, domain, post_id, min(observed_at) AS observed_at
+    FROM post_urls
+    WHERE (domain, post_id) IN (
+        SELECT domain, post_id FROM posts FINAL WHERE {BLOG_ARTICLE_CONDITION}
+    )
+    GROUP BY url, domain, post_id
+) AS alias ON alias.url = evidence.target_url
 INNER JOIN (SELECT domain, post_id, updated_at FROM posts FINAL) AS target
     ON target.domain = alias.domain AND target.post_id = alias.post_id
 WHERE evidence.source IN ('x', 'reddit', 'hacker_news', 'rss')
