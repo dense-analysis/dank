@@ -47,7 +47,7 @@ def limiter(request: pytest.FixtureRequest) -> Generator[None]:
 async def test_reproduces_original_parser_limit(
     client: aiohttp.ClientSession,
 ) -> None:
-    with pytest.raises(aiohttp.ClientResponseError, match="Header value"):
+    with pytest.raises(aiohttp.ClientResponseError, match="8190 bytes"):
         async with client.get("http://fixture/article/8755"):
             pytest.fail("Default client accepted the oversized header")
 
@@ -72,7 +72,7 @@ async def test_large_headers_work_for_articles_and_redirects(
 async def test_larger_fields_fail_and_release_http_capacity(
     client: aiohttp.ClientSession, kind: str,
 ) -> None:
-    with pytest.raises(aiohttp.ClientResponseError, match="Header value"):
+    with pytest.raises(aiohttp.ClientResponseError, match="16384 bytes"):
         async with http_response(client, f"http://fixture/{kind}/16385"):
             pytest.fail("Header limit was not enforced")
 
