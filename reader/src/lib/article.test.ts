@@ -1,8 +1,30 @@
-import { describe, expect, it } from "vitest";
+import DOMPurify from "dompurify";
+import { describe, expect, it, vi } from "vitest";
 import { articleText, hasArticleContent, renderArticle } from "./article";
 import { highlightCode } from "./highlightCode";
 
 describe("collected article content", () => {
+  it("clears the previous article when sanitizing yields no fragment", () => {
+    const body = document.createElement("div");
+    body.textContent = "Previous article";
+    // Select the fragment overload. The default string overload cannot return null.
+    const purifier: {
+      sanitize(
+        html: string,
+        options: { RETURN_DOM_FRAGMENT: true },
+      ): DocumentFragment | null;
+    } = DOMPurify;
+    const sanitize = vi.spyOn(purifier, "sanitize");
+
+    try {
+      sanitize.mockImplementationOnce(() => null);
+      renderArticle(body, "<p>Unprocessed content</p>");
+      expect(body.childNodes).toHaveLength(0);
+    } finally {
+      sanitize.mockRestore();
+    }
+  });
+
   it("keeps paragraph boundaries in compact X previews without including unsafe markup", () => {
     expect(
       articleText(

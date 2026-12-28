@@ -13,6 +13,8 @@ export function sanitizeArticle(
     RETURN_DOM_FRAGMENT: true,
   });
 
+  if (content === null) return document.createDocumentFragment();
+
   // IDs survive only inside this detached, sanitized fragment so a source
   // comment can be identified. Remove them before returning displayable HTML.
   for (const node of content.querySelectorAll(
