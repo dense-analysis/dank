@@ -14,7 +14,7 @@ import aiohttp
 from dank.media_urls import canonical_media_url
 from dank.model import AssetDiscovery, RawAsset, YouTubeThumbnailObservation
 from dank.scrape.http import http_response
-from dank.scrape.metrics import count
+from dank.scrape.metrics import count, retry_sleep
 from dank.thumbnails import thumbnail_signature, thumbnail_suffix
 
 from .limits import AssetSizeExceeded
@@ -129,29 +129,9 @@ async def _download_candidates(
         )
 
         try:
-            # Cloudflare redirects rewritten nested URLs back to their
-            # escaped form. Keep the publisher's query bytes on every hop.
-            parsed = urlsplit(url)
-            preserve = parsed.hostname in {
-                "preview.redd.it", "external-preview.redd.it",
-            } or (
-                parsed.hostname == "blog.cloudflare.com"
-                and parsed.path == "/_image"
+            await _fetch_candidate(
+                discovery, url, client, temp_path, max_asset_bytes,
             )
-
-            async with http_response(
-                client, canonical_media_url(url),
-                headers=_referrer_headers(discovery),
-                preserve_url=preserve,
-                request_timeout=(
-                    STREAM_TIMEOUT
-                    if discovery.asset_type in {"audio", "video"}
-                    else None
-                ),
-            ) as response:
-                response.raise_for_status()
-                await _stream_response(response, temp_path, max_asset_bytes)
-
             observation = None
 
             if snapshot:
@@ -188,6 +168,53 @@ async def _download_candidates(
             temp_path.unlink(missing_ok=True)
 
     raise RuntimeError("No thumbnail download candidates")
+
+
+async def _fetch_candidate(
+    discovery: AssetDiscovery, url: str, client: aiohttp.ClientSession,
+    temp_path: pathlib.Path, max_asset_bytes: int | None,
+) -> None:
+    # Cloudflare redirects rewritten nested URLs back to their
+    # escaped form. Keep the publisher's query bytes on every hop.
+    parsed = urlsplit(url)
+    preserve = parsed.hostname in {
+        "preview.redd.it", "external-preview.redd.it",
+    } or (
+        parsed.hostname == "blog.cloudflare.com"
+        and parsed.path == "/_image"
+    )
+
+    timeout = (
+        STREAM_TIMEOUT if discovery.asset_type in {"audio", "video"}
+        else None
+    )
+
+    for attempt in range(2):
+        try:
+            async with http_response(
+                client, canonical_media_url(url),
+                headers=_referrer_headers(discovery),
+                preserve_url=preserve, request_timeout=timeout,
+                retry=attempt,
+            ) as response:
+                response.raise_for_status()
+                await _stream_response(
+                    response, temp_path, max_asset_bytes,
+                )
+
+            return
+        except aiohttp.ClientConnectorError as error:
+            # CCC's redirector can select a different mirror. Retry
+            # once on a mirror connection failure, never a TLS error.
+            if (
+                attempt or parsed.scheme != "https"
+                or parsed.hostname != "cdn.media.ccc.de"
+                or error.host == parsed.hostname
+                or isinstance(error, aiohttp.ClientSSLError)
+            ):
+                raise
+
+            await retry_sleep(1.0)
 
 
 async def _stream_response(

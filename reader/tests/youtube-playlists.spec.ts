@@ -663,3 +663,53 @@ for (const width of [1440, 390]) {
     ).toBe(true);
   });
 }
+
+for (const archived of [true, false]) {
+  test(`dynamic Mix preserves the card and explains the queue with archived videos ${archived}`, async ({
+    page,
+  }) => {
+    const state = await fixture(page);
+    const mix = {
+      ...playlist,
+      id: "RDabcdefghijk",
+      title: "A changing queue",
+      url: "https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk",
+      status: "dynamic_mix",
+      complete: false,
+      snapshot_id: archived ? playlist.snapshot_id : "",
+      collected_count: archived ? 4 : 0,
+      video_count: null,
+    };
+    state.playlists = [mix];
+    if (!archived) state.entries = [];
+    await page.setViewportSize(
+      archived ? { width: 1440, height: 900 } : { width: 390, height: 844 },
+    );
+    await page.goto(path);
+    const card = page.locator(".yt-playlist-card");
+    await expect(card).toContainText("Dynamic queue");
+    await expect(card).not.toContainText("Check failed");
+    await card.getByRole("heading").click();
+    await expect(page.getByText(/YouTube changes this Mix/)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open Mix on YouTube" }),
+    ).toHaveAttribute("href", mix.url);
+    await expect(
+      page.getByRole("button", {
+        name: /Collect playlist|Refresh this YouTube playlist/,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText(/No saved videos yet|Refresh this playlist/),
+    ).toHaveCount(0);
+    await expect(page.locator(".yt-playlist-entries > li")).toHaveCount(
+      archived ? 4 : 0,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).toBe(true);
+    expect(state.scopes).toEqual([]);
+  });
+}

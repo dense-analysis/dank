@@ -2,10 +2,10 @@ import "../youtube-playlists.css";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ListVideo, RefreshCw, VideoOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useYouTubePlaylistDetail } from "../hooks/useYouTubePlaylistDetail";
 import { safeUrl } from "../lib/urls";
 import { type YouTubeItem, youtubeImageUrl } from "../lib/youtubeCollection";
 import {
-  fetchYouTubePlaylist,
   fetchYouTubePlaylists,
   type YouTubePlaylist,
   type YouTubePlaylistSort,
@@ -36,6 +36,15 @@ function PlaylistImage({ playlist }: { playlist: YouTubePlaylist }) {
   );
 }
 function PlaylistStatus({ playlist }: { playlist: YouTubePlaylist }) {
+  if (playlist.status === "dynamic_mix") {
+    return (
+      <p className="yt-playlist-status">
+        YouTube changes this Mix as you listen. DANK keeps the card but cannot
+        save the live queue.
+        {playlist.snapshot_id && " Previously saved videos are shown below."}
+      </p>
+    );
+  }
   const discovered = ["not_collected", "discovered"].includes(playlist.status);
   const message =
     playlist.status === "failed"
@@ -103,16 +112,7 @@ export function YouTubePlaylists({
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: !id,
   });
-  const detail = useInfiniteQuery({
-    queryKey: ["youtube-playlist", id, videoQuery],
-    queryFn: ({ pageParam, signal }) =>
-      fetchYouTubePlaylist(id, pageParam, signal, videoQuery),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    enabled: !!id,
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === id ? previous : undefined,
-  });
+  const detail = useYouTubePlaylistDetail(id, videoQuery);
   const playlists = [
     ...new Map(
       (library.data?.pages.flatMap((page) => page.playlists) ?? []).map(
@@ -121,6 +121,8 @@ export function YouTubePlaylists({
     ).values(),
   ];
   const playlist = detail.data?.pages[0]?.playlist;
+  const mix = playlist?.status === "dynamic_mix";
+  const liveOnly = mix && !playlist?.snapshot_id;
   // Membership entries, including repeated video IDs, belong to YouTube's order.
   const entries = detail.isPlaceholderData
     ? []
@@ -172,17 +174,22 @@ export function YouTubePlaylists({
                 />
               </div>
               <div className="yt-playlist-heading-text">
-                <p className="eyebrow">YouTube playlist</p>
+                <p className="eyebrow">
+                  {mix ? "YouTube Mix" : "YouTube playlist"}
+                </p>
                 <h2>{playlist.title || "Untitled playlist"}</h2>
                 {playlist.channel.name && (
                   <p className="yt-playlist-owner">{playlist.channel.name}</p>
                 )}
-                <p>
-                  <PlaylistCount playlist={playlist} /> ·{" "}
-                  {playlist.order || "YouTube order"}
-                </p>
+                {!liveOnly && (
+                  <p>
+                    <PlaylistCount playlist={playlist} /> ·{" "}
+                    {playlist.order || "YouTube order"}
+                  </p>
+                )}
                 <PlaylistStatus playlist={playlist} />
-                {!playlist.snapshot_id &&
+                {!mix &&
+                  !playlist.snapshot_id &&
                   !playlist.complete &&
                   collectPlaylist && (
                     <button
@@ -212,27 +219,30 @@ export function YouTubePlaylists({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    View playlist on YouTube <ArrowUpRight size={14} />
+                    {mix ? "Open Mix on YouTube" : "View playlist on YouTube"}{" "}
+                    <ArrowUpRight size={14} />
                   </SourceActions>
                 )}
               </div>
             </div>
           )}
-          <div className="yt-tools yt-playlist-search">
-            <SearchField
-              className="yt-search"
-              value={search}
-              onChange={setSearch}
-              onSubmit={() => searchPlaylist(search)}
-              onClear={() => {
-                setSearch("");
-                searchPlaylist("");
-              }}
-              placeholder="Search videos by title or channel"
-              label="Search playlist videos"
-            />
-          </div>
-          {playlist && !detail.isPlaceholderData && (
+          {!liveOnly && (
+            <div className="yt-tools yt-playlist-search">
+              <SearchField
+                className="yt-search"
+                value={search}
+                onChange={setSearch}
+                onSubmit={() => searchPlaylist(search)}
+                onClear={() => {
+                  setSearch("");
+                  searchPlaylist("");
+                }}
+                placeholder="Search videos by title or channel"
+                label="Search playlist videos"
+              />
+            </div>
+          )}
+          {playlist && !liveOnly && !detail.isPlaceholderData && (
             <>
               {videoQuery && (
                 <p className="yt-playlist-results" role="status">
@@ -372,8 +382,16 @@ export function YouTubePlaylists({
                     <PlaylistImage key={item.thumbnail_url} playlist={item} />
                     <span className="yt-playlist-badge">
                       <ListVideo size={15} />
-                      <Count value={item.video_count ?? item.collected_count} />{" "}
-                      videos
+                      {item.status === "dynamic_mix" ? (
+                        "Mix"
+                      ) : (
+                        <>
+                          <Count
+                            value={item.video_count ?? item.collected_count}
+                          />{" "}
+                          videos
+                        </>
+                      )}
                     </span>
                   </ReaderLink>
                   <h3>
@@ -390,18 +408,31 @@ export function YouTubePlaylists({
                     <p className="yt-playlist-owner">{item.channel.name}</p>
                   )}
                   <p className="yt-playlist-card-count">
-                    <PlaylistCount playlist={item} />
-                    {item.status !== "complete" && (
-                      <span>
-                        {" "}
-                        ·{" "}
-                        {["not_collected", "discovered"].includes(item.status)
-                          ? "Not collected"
-                          : item.status === "failed"
-                            ? "Check failed"
-                            : "Partial playlist"}
-                      </span>
+                    {item.status === "dynamic_mix" ? (
+                      <>
+                        Dynamic queue
+                        {item.snapshot_id && (
+                          <>
+                            {" "}
+                            · <PlaylistCount playlist={item} />
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <PlaylistCount playlist={item} />
                     )}
+                    {item.status !== "dynamic_mix" &&
+                      item.status !== "complete" && (
+                        <span>
+                          {" "}
+                          ·{" "}
+                          {["not_collected", "discovered"].includes(item.status)
+                            ? "Not collected"
+                            : item.status === "failed"
+                              ? "Check failed"
+                              : "Partial playlist"}
+                        </span>
+                      )}
                   </p>
                 </NavigableCard>
               );

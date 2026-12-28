@@ -7,6 +7,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any, NamedTuple, cast
 
 from dank.embedding_vectors import EMPTY_STRING_VECTOR
+from dank.feed_content import feed_is_excerpt
 from dank.html_utils import (
     html_base_url,
     html_text,
@@ -14,7 +15,7 @@ from dank.html_utils import (
     remove_page_noise,
 )
 from dank.model import Post, RawPost
-from dank.process.feed_html import feed_is_excerpt, recover_feed_html
+from dank.process.feed_html import recover_feed_html
 from dank.process.page import extract_article_html, extract_page_metadata
 
 ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"

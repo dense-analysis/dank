@@ -120,6 +120,28 @@ limits still apply. See the [stream tests](../tests/scrape/test_http_asset_paths
 [media tests](../tests/scrape/test_youtube_downloads.py) and
 [URL tests](../tests/scrape/test_signed_media_urls.py).
 
+If a mirror selected by `cdn.media.ccc.de` cannot connect, DANK requests the
+original HTTPS URL once more. A second failure, a TLS error or an HTTP
+denial still leaves the file unavailable. See the
+[mirror tests](../tests/scrape/test_http_asset_paths.py).
+
+Signed-out Chromium can return valid RSS as plain text for the Order-Order
+feed. The browser fallback checks the HTTPS host, path, response status and
+RSS channel with item links. It also supports that site's dated articles and
+public University of Arizona IT incident pages. Challenges still count as
+failures. Code as Craft and The New Stack can supply article bodies directly
+in their feeds when [feed retention](features/rss.md#article-fetch-failures)
+is enabled. Length and excerpt checks cannot guarantee completeness. See
+the [browser tests](../tests/scrape/test_publisher_recovery.py) and
+[feed tests](../tests/scrape/test_rss_redirects.py).
+
+YouTube Mixes change during playback. Verified Mix cards stay in the library
+without a fixed playlist check. Other incomplete playlists remain visible,
+and known parser failures have separate categories for missing tabs, missing
+listings and mismatched identities. See the
+[library tests](../tests/scrape/test_youtube_playlists.py) and
+[worker tests](../tests/scrape/test_youtube_ytdlp_playlists.py).
+
 YouTube Hype can return the Top 100 as direct cards without the usual playlist
 section identifier. DANK checks the header, playlist and video IDs on each
 card’s watch action before collecting those rankings. A public listing check
@@ -131,8 +153,8 @@ retry searches without the leading `@`. The exact handle, committed selection
 and profile route must still match. A missing suggestion still causes a
 timeout. See the [navigation tests](../tests/scrape/test_x_navigation.py).
 
-A redirect loop on Arctic Shift stops the remaining optional total lookups
-for that batch. DANK records a fetch failure, preserves previous estimates
+An Arctic Shift redirect loop, HTTP 429 or server error stops the remaining
+optional total lookups for that batch. DANK records a fetch failure, preserves previous estimates
 and continues collecting Reddit posts. A subsequent refresh can try again.
 See the [archive tests](../tests/scrape/test_reddit_totals.py).
 

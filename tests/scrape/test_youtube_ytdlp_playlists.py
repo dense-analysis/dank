@@ -297,14 +297,20 @@ async def test_cancelled_manifest_propagates_cancellation(
     assert closed.is_set()
 
 
+@pytest.mark.parametrize(("exception", "category"), [
+    (RuntimeError("private-session-value"), "RuntimeError"),
+    (ValueError("Missing scoped playlist listing"), "MissingPlaylistListing"),
+    (ValueError("Missing scoped playlist listing private-session-value"),
+     "ValueError"),
+])
 def test_worker_requests_flat_metadata_only_and_redacts_failures(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], exception: Exception, category: str,
 ):
     provider = Mock()
     provider.__enter__ = Mock(return_value=provider)
     provider.__exit__ = Mock(return_value=False)
-    provider.extract_info.side_effect = RuntimeError("private-session-value")
+    provider.extract_info.side_effect = exception
     constructor = Mock(return_value=provider)
     monkeypatch.setattr(yt_dlp, "YoutubeDL", constructor)
     monkeypatch.setattr(ytdlp_playlists, "install_playlist_capture", Mock())
@@ -324,7 +330,7 @@ def test_worker_requests_flat_metadata_only_and_redacts_failures(
     _worker()
     output = capsys.readouterr().out
     assert "private-session-value" not in output
-    assert json.loads(output)["error_type"] == "RuntimeError"
+    assert json.loads(output)["error_type"] == category
     options = constructor.call_args.args[0]
     assert options["extract_flat"] and options["skip_download"]
     assert options["cachedir"] is False

@@ -714,3 +714,110 @@ def test_playlist_posts_keep_listing_labels_without_changing_membership_hash():
     assert snapshot_hash(first.metadata, first.entries) == snapshot_hash(
         later.metadata, later.entries,
     )
+
+
+def mix_card(
+    identifier: str = "RDabcdefghijk", *, action_id: str | None = None,
+    seed: str = "abcdefghijk", queue: bool = True,
+) -> dict[str, Any]:
+    action = {
+        "playlistId": action_id or identifier,
+        "videoId": seed,
+        "continuePlayback": queue,
+    }
+    return discover_playlists({"lockupViewModel": {
+        "contentId": identifier,
+        "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+        "rendererContext": {"commandContext": {"onTap": {
+            "innertubeCommand": {"watchEndpoint": action},
+        }}},
+    }})[0]
+
+
+def test_mix_requires_queue_evidence_and_matching_action() -> None:
+    classify = playlist_library.is_dynamic_mix
+    assert classify(mix_card())
+    assert not classify(mix_card("PLabcdefghijk"))
+    assert not classify(mix_card(action_id="RDother"))
+    assert not classify(mix_card(seed="other"))
+    assert not classify({**mix_card(queue=False), "title": "Mix"})
+    assert not classify({**mix_card(), "payload": "broken"})
+
+    card = mix_card("RDother", queue=False)
+    data = json.loads(card["payload"])
+    data["lockupViewModel"]["contentImage"] = {"imageName": "MIX"}
+    assert classify({**card, "payload": json.dumps(data)})
+
+
+@pytest.mark.parametrize("signed_in", [True, False])
+async def test_mix_keeps_library_position_without_spending_check_slot(
+    monkeypatch: pytest.MonkeyPatch, *, signed_in: bool,
+) -> None:
+    cards = (mix_card(), playlist_metadata("PLnormal", {}))
+
+    async def discover(feed: object, settings: object, consume: Any,
+                       **kwargs: Any) -> str:
+        for item in cards:
+            consume({"event": "playlist", "raw": item})
+
+        return "listing exhausted"
+
+    collect = AsyncMock(return_value=capture(video()))
+    monkeypatch.setattr(playlist_library, "collect_listing", discover)
+    monkeypatch.setattr(playlist_library, "collect_playlist", collect)
+    monkeypatch.setattr(playlist_library, "LIBRARY_CHECK_LIMIT", 1)
+    known = {c["playlist_id"]: c for c in cards}
+    batches = [
+        batch async for batch in playlist_library.collect_playlist_library(
+            YouTubeSettings(authenticated=signed_in), known,
+            cookies=[], excluded=set(),
+        )
+    ]
+    catalog = batches[0]
+    assert catalog.youtube_playlist_order == (
+        tuple(known) if signed_in else None
+    )
+    assert [c.status for c in catalog.youtube_playlists] == [
+        "dynamic_mix", "not_collected",
+    ]
+    assert collect.await_count == 1
+    assert collect.await_args is not None
+    assert collect.await_args.args[0].endswith("list=PLnormal")
+
+    collect.reset_mock()
+    batches = [
+        batch async for batch in playlist_library.collect_playlist_library(
+            YouTubeSettings(authenticated=signed_in), known,
+            cookies=[], excluded=set(known),
+        )
+    ]
+    collect.assert_not_awaited()
+    assert batches[0].youtube_playlists[0].status == "not_collected"
+
+
+async def test_mix_replaces_failure_and_preserves_previous_snapshot() -> None:
+    client = Client()
+    card = mix_card()
+    mix = playlist_capture(
+        card["playlist_id"], card, (), status="dynamic_mix",
+    )
+    _, failed = await client.prepare(mix._replace(status="failed"))
+    client.previous = failed
+    batch, rows = await client.prepare(mix)
+    assert rows[0]["status"] == "dynamic_mix"
+    assert not rows[0]["snapshot_hash"]
+    assert not batch.posts and not client.tables
+    client.previous = rows
+    assert (await client.prepare(mix))[1] == []
+
+    saved = playlist_capture(
+        card["playlist_id"], card, (video(), video(occurrence="two")),
+    )
+    _, snapshot = await client.prepare(saved)
+    client.previous = snapshot
+    batch, held = await client.prepare(mix)
+    assert held[0]["status"] == "dynamic_mix"
+    assert held[0]["entry_count"] == 2
+    assert held[0]["snapshot_hash"] == snapshot[0]["snapshot_hash"]
+    assert not batch.posts
+    assert len(client.tables["youtube_playlist_entries"]) == 2

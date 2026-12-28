@@ -94,6 +94,12 @@ async def scrape_community_totals(
                 "Arctic Shift r/%s total unavailable; keeping any saved "
                 "estimate: %s", community, error,
             )
+
+            if isinstance(error, aiohttp.ClientResponseError) and (
+                error.status == 429 or error.status >= 500
+            ):
+                return
+
             continue
         except ValueError as error:
             count("parse_failures")

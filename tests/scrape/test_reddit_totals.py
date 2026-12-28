@@ -241,8 +241,9 @@ async def test_archive_failure_does_not_stop_listing_collection(
     client.insert_rows.assert_not_awaited()
 
 
-async def test_redirect_loop_stops_only_remaining_archive_lookups(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize('status', [301, 429, 500, 503])
+async def test_outage_stops_only_remaining_archive_lookups(
+    monkeypatch: pytest.MonkeyPatch, status: int,
 ) -> None:
     calls: list[str] = []
 
@@ -252,9 +253,12 @@ async def test_redirect_loop_stops_only_remaining_archive_lookups(
         calls.append(name)
 
         if name == 'loop':
-            raise aiohttp.TooManyRedirects(
-                cast(Any, SimpleNamespace(real_url=url)), (),
-            )
+            info = cast(Any, SimpleNamespace(real_url=url))
+
+            if status == 301:
+                raise aiohttp.TooManyRedirects(info, ())
+
+            raise aiohttp.ClientResponseError(info, (), status=status)
 
         result = AsyncMock()
         result.raise_for_status = lambda: None

@@ -192,3 +192,68 @@ async def test_failed_redirect_target_retains_feed_provenance() -> None:
     assert payload["page_html"] == "" and "page_final_url" not in payload
     assert payload["feed_final_url"] == feed_url
     assert batches[0].assets == []
+
+
+@pytest.mark.parametrize(("host", "path"), [
+    ("www.etsy.com", "/codeascraft/rss"),
+    ("thenewstack.io", "/feed/"),
+])
+async def test_full_publisher_bodies_preserve_xml_and_discover_media(
+    host: str, path: str,
+) -> None:
+    base = "https://" + host
+    feed = base + path
+    article = base + "/codeascraft/story/"
+    body = ("<p>" + "Full paragraph. " * 50 + "</p>") * 3
+    body += '<img src="cover.png">'
+    excerpt = body + f'<a href="{article}short">Read full article</a>'
+    xml = (
+        '<rss xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+        '<channel>'
+        f'<item><link>{article}</link><content:encoded><![CDATA[{body}]]>'
+        '</content:encoded></item>'
+        f'<item><link>{article}short</link><content:encoded><![CDATA['
+        f'{excerpt}]]></content:encoded></item></channel></rss>'
+    )
+    client = _Client([
+        _Response(feed, xml),
+        _Response(article + "short", "Complete article"),
+    ])
+    batches = [batch async for batch in scrape_feed_batches(
+        cast(Any, client), domain=host, feed_urls=[feed],
+        keep_feed_on_fetch_failure=True,
+    )]
+    assert client.requests == [feed, article + "short"]
+    first, second = [json.loads(post.payload) for post in batches[0].posts]
+    assert "Full paragraph" in first["feed_xml"]
+    assert first["page_fetch_method"] == "feed"
+    assert first["page_fetch_status"] == "feed_content"
+    assert first["page_html"] == ""
+    assert "page_final_url" not in first
+    assert second["page_html"] == "Complete article"
+    assert [a.url for a in batches[0].assets] == [article + "cover.png"]
+
+
+@pytest.mark.parametrize(("path", "keep", "length"), [
+    ("/feed/", True, 4), ("/foreign", True, 100), ("/feed/", False, 100),
+])
+async def test_short_or_unverified_feeds_still_fetch_pages(
+    *, path: str, keep: bool, length: int,
+) -> None:
+    base = "https://thenewstack.io"
+    body = ("<p>article text</p>" * length)
+    xml = (
+        '<rss xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+        f'<channel><item><link>{base}/article</link>'
+        f'<content:encoded><![CDATA[{body}]]></content:encoded>'
+        '</item></channel></rss>'
+    )
+    client = _Client([
+        _Response(base + path, xml), _Response(base + "/article", "Page"),
+    ])
+    batches = [batch async for batch in scrape_feed_batches(
+        cast(Any, client), domain="thenewstack.io", feed_urls=[base + path],
+        keep_feed_on_fetch_failure=keep,
+    )]
+    assert client.requests == [base + path, base + "/article"]
+    assert json.loads(batches[0].posts[0].payload)["page_html"] == "Page"

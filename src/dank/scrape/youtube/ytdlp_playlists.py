@@ -388,6 +388,23 @@ async def collect_playlist(
     return result
 
 
+# Only expose fixed parser reasons. Extractor messages can contain session
+# details, playlist names and private URLs.
+_LAYOUT_FAILURES = {
+    "Missing selected playlist tab": "MissingPlaylistTab",
+    "Unexpected playlist header identity": "PlaylistHeaderMismatch",
+    "Unexpected playlist identity": "PlaylistIdentityMismatch",
+    "Missing scoped playlist listing": "MissingPlaylistListing",
+    "Unrecognized playlist listing": "UnrecognizedPlaylistListing",
+    "Ambiguous playlist membership section": "AmbiguousPlaylistSection",
+    "Unrecognized playlist membership card": "UnrecognizedPlaylistCard",
+    "Missing or ambiguous playlist continuation target":
+        "MissingPlaylistContinuationTarget",
+    "Repeated playlist continuation": "RepeatedPlaylistContinuation",
+    "Unexpected playlist result": "UnexpectedPlaylistResult",
+}
+
+
 def _worker() -> None:
     from yt_dlp import YoutubeDL  # type: ignore[import-untyped]
 
@@ -452,7 +469,12 @@ def _worker() -> None:
     except RendererLimitReached:
         emit({"event": "done", "outcome": "item_limit"})
     except Exception as error:
-        emit({"event": "error", "error_type": type(error).__name__})
+        category = type(error).__name__
+
+        if isinstance(error, ValueError):
+            category = _LAYOUT_FAILURES.get(str(error), category)
+
+        emit({"event": "error", "error_type": category})
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--worker"]:

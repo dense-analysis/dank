@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import xml.etree.ElementTree as ElementTree
 from contextvars import ContextVar
 from typing import NamedTuple
 from urllib.parse import urlsplit
@@ -41,9 +42,27 @@ def supports_browser_recovery(url: str) -> bool:
 
     return (
         parsed.hostname in {"www.theregister.com", "netflixtechblog.com"}
+        or (parsed.hostname == "it.arizona.edu"
+            and parsed.path.startswith("/incident/"))
+        or (parsed.hostname == "order-order.com" and not parsed.query and (
+            parsed.path == "/feed/" or re.fullmatch(
+                r"/[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-zA-Z0-9-]+/?", parsed.path,
+            ) is not None
+        ))
         or (parsed.hostname == "www.etsy.com"
             and parsed.path.startswith("/codeascraft/"))
     )
+
+
+def _valid_rss(body: str) -> bool:
+    # Chromium can label the raw RSS document as text/plain. Only accept
+    # actual channel XML containing article links on the verified feed path.
+    try:
+        root = ElementTree.fromstring(body)
+    except ElementTree.ParseError:
+        return False
+
+    return root.tag == "rss" and root.find("channel/item/link") is not None
 
 
 class PageRecovery:
@@ -104,6 +123,12 @@ class PageRecovery:
 
         try:
             await capture.start()
+
+            if target.hostname == "order-order.com":
+                await page.send(cdp.emulation.set_script_execution_disabled(
+                    True,
+                ))
+
             await page.get(url)
 
             while True:
@@ -113,18 +138,27 @@ class PageRecovery:
                     actual = urlsplit(response.url)
 
                     if (
-                        response.status == 200 and response.body.strip()
-                        and actual.hostname == target.hostname
-                        and actual.path.rstrip("/") == target.path.rstrip("/")
-                        and not is_page_challenge(response.body)
-                        and response.mime_type in {
-                            "text/html", "application/xhtml+xml",
-                            "application/rss+xml", "application/atom+xml",
-                            "text/xml", "application/xml",
-                        }
+                        actual.scheme != "https"
+                        or actual.netloc != target.netloc
+                        or actual.path.rstrip("/") != target.path.rstrip("/")
+                        or response.status != 200 or not response.body.strip()
+                        or is_page_challenge(response.body)
                     ):
-                        return RecoveredPage(response.body, response.url)
+                        continue
 
+                    if target.hostname == "order-order.com" and (
+                        target.path == "/feed/"
+                    ):
+                        if not _valid_rss(response.body):
+                            continue
+                    elif response.mime_type not in {
+                        "text/html", "application/xhtml+xml",
+                        "application/rss+xml", "application/atom+xml",
+                        "text/xml", "application/xml",
+                    }:
+                        continue
+
+                    return RecoveredPage(response.body, response.url)
                 await asyncio.sleep(RECOVERY_POLL_SECONDS)
         finally:
             await capture.stop()

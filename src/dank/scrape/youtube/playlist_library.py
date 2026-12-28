@@ -8,8 +8,10 @@ from typing import Any
 
 from dank.config import YouTubeSettings
 from dank.scrape.types import ScrapeBatch
+from dank.youtube import VIDEO_ID, payload_object
 
-from .payloads import YouTubeFeed
+from .payloads import YouTubeFeed, as_dict, objects
+from .playlist_lockups import watch_endpoint
 from .playlists import LIBRARY_URL, playlist_capture, playlist_metadata
 from .ytdlp_listings import ListingFailure, ListingStopped, collect_listing
 from .ytdlp_playlists import PLAYLIST_TIMEOUT_SECONDS, collect_playlist
@@ -19,6 +21,33 @@ LIBRARY_CHECK_LIMIT = 8
 LIBRARY_CARD_LIMIT = 1000
 LIBRARY_PAGE_LIMIT = 100
 CATALOG_TIMEOUT_SECONDS = 60.0
+
+
+def is_dynamic_mix(card: dict[str, Any]) -> bool:
+    """Only classify a library card with a matching primary queue action."""
+    identifier = card["playlist_id"]
+
+    if not identifier.startswith("RD"):
+        return False
+
+    raw = payload_object(card.get("payload"))
+    lockup = as_dict(raw.get("lockupViewModel"))
+    action = watch_endpoint(lockup)
+    seed = action.get("videoId")
+
+    if (
+        lockup.get("contentType") != "LOCKUP_CONTENT_TYPE_PLAYLIST"
+        or lockup.get("contentId") != identifier
+        or action.get("playlistId") != identifier
+        or not isinstance(seed, str) or not VIDEO_ID.fullmatch(seed)
+    ):
+        return False
+
+    # Ordinary fixed playlists also have watch actions. Require a Mix icon
+    # or the explicit playback queue for the exact seed video.
+    return (
+        identifier == "RD" + seed and action.get("continuePlayback") is True
+    ) or any(node.get("imageName") == "MIX" for node in objects(lockup))
 
 
 async def collect_playlist_library(
@@ -60,12 +89,25 @@ async def collect_playlist_library(
     else:
         cards = tuple(known.values())
 
+    # Configured URLs have already taken the explicit playlist path.
+    mixes = {
+        card["playlist_id"] for card in cards
+        if card["playlist_id"] not in excluded and (
+            (not settings.authenticated
+             and card.get("status") == "dynamic_mix")
+            or is_dynamic_mix(card)
+        )
+    }
+
     # Persist captured cards before the slower individual playlist checks.
     yield ScrapeBatch(
         [], [], youtube_playlists=tuple(
             playlist_capture(card["playlist_id"], playlist_metadata(
                 card["playlist_id"], {}, fallback=card,
-            ), (), status="not_collected") for card in cards
+            ), (), status=(
+                "dynamic_mix" if card["playlist_id"] in mixes
+                else "not_collected"
+            )) for card in cards
         ),
         youtube_playlist_order=(
             tuple(card["playlist_id"] for card in cards)
@@ -76,8 +118,9 @@ async def collect_playlist_library(
     if failure is not None:
         raise failure
 
+    skipped = excluded | mixes
     targets = sorted(
-        (card for card in cards if card["playlist_id"] not in excluded),
+        (card for card in cards if card["playlist_id"] not in skipped),
         key=lambda card: str(known.get(card["playlist_id"], {}).get(
             "checked_at", "",
         )),

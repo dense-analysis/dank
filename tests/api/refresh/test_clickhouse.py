@@ -62,3 +62,10 @@ async def test_video_availability_uses_saved_evidence(*, saved: bool) -> None:
     targets = ClickHouseRefreshTargets(query_client(rows))
 
     assert await targets.has_video(VIDEO) is saved
+
+
+async def test_dynamic_mix_is_not_a_fixed_playlist_refresh_target() -> None:
+    mix = {"playlist_id": "RDtest", "status": "dynamic_mix"}
+    targets = ClickHouseRefreshTargets(query_client([mix], [mix]))
+    assert await targets.saved_playlists("") == {}
+    assert await targets.saved_playlists("RDtest") == {}

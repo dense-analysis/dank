@@ -323,3 +323,51 @@ async def test_browser_timeout_closes_its_tab(
     assert await recovery.fetch(PUBLIC_PAGE) is None
     assert capture.stop.await_count == 2
     assert page.close.await_count == 2
+
+
+@pytest.mark.parametrize("url", [
+    "https://order-order.com/feed/",
+    "https://order-order.com/2026/12/27/a-news-article/",
+    "https://it.arizona.edu/incident/example",
+])
+def test_verified_public_recovery_routes(url: str) -> None:
+    assert supports_browser_recovery(url)
+
+
+@pytest.mark.parametrize("url", [
+    "https://order-order.com/feed/?private=1",
+    "https://order-order.com/login/",
+    "https://order-order.com.attacker.test/feed/",
+    "https://it.arizona.edu/user/",
+])
+def test_other_publisher_paths_are_outside_recovery(url: str) -> None:
+    assert not supports_browser_recovery(url)
+
+
+async def test_plain_text_browser_document_must_be_a_real_feed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://order-order.com/feed/"
+    page = SimpleNamespace(
+        get=AsyncMock(), close=AsyncMock(), send=AsyncMock(),
+    )
+    browser = SimpleNamespace(get=AsyncMock(return_value=page))
+    session = SimpleNamespace(get_browser=AsyncMock(return_value=browser))
+    feed = (
+        "<rss><channel><item><link>https://order-order.com/post/"
+        "</link></item></channel></rss>"
+    )
+    capture = SimpleNamespace(
+        start=AsyncMock(), stop=AsyncMock(), drain=AsyncMock(return_value=[
+            NetworkResponse(url, 200, "text/plain", value, "1", "Document")
+            for value in ("invalid", CHALLENGE, "<rss/>", ARTICLE, feed)
+        ]),
+    )
+    monkeypatch.setattr(page_recovery, "NetworkCapture", Mock(
+        return_value=capture,
+    ))
+    assert await PageRecovery(cast(Any, session)).fetch(url) == (
+        RecoveredPage(feed, url)
+    )
+    page.send.assert_awaited_once()
+    page.close.assert_awaited_once()

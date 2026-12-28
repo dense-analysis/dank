@@ -5,7 +5,9 @@ import datetime
 import glob
 import os
 import pathlib
+from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
@@ -57,6 +59,34 @@ async def _download(
         target_dir=directory, http_client=cast(Any, client),
         max_asset_bytes=1024, timestamp=datetime.datetime.now(datetime.UTC),
     )
+
+
+@pytest.mark.parametrize(("origin", "host", "error_cls", "attempts"), [
+    ("cdn.media.ccc.de", "mirror.test", aiohttp.ClientConnectorError, 2),
+    ("cdn.media.ccc.de", "mirror.test", aiohttp.ClientSSLError, 1),
+    ("cdn.media.ccc.de", "cdn.media.ccc.de", aiohttp.ClientConnectorError, 1),
+    ("example.test", "mirror.test", aiohttp.ClientConnectorError, 1),
+])
+async def test_ccc_reselects_only_an_unreachable_mirror(
+    monkeypatch: pytest.MonkeyPatch, memory_path: pathlib.Path,
+    origin: str, host: str, error_cls: type[aiohttp.ClientConnectorError],
+    attempts: int,
+) -> None:
+    class RedirectClient(_Client):
+        def get(self, url: str, **kwargs: object) -> _Response:
+            response = super().get(url, **kwargs)
+
+            if self.calls == 1:
+                key = SimpleNamespace(host=host, port=443, ssl=True)
+                raise error_cls(cast(Any, key), ConnectionRefusedError())
+
+            return response
+
+    monkeypatch.setattr("dank.scrape.assets.http.retry_sleep", AsyncMock())
+    client = RedirectClient()
+    result = await _download(memory_path, client, f"https://{origin}/image")
+    assert client.calls == attempts
+    assert result is not None and bool(result.local_path) == (attempts == 2)
 
 
 async def test_query_and_host_variants_have_distinct_files(

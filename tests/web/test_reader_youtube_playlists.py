@@ -221,3 +221,17 @@ def test_existing_playlist_rows_expose_saved_views_and_publication_age():
     assert payload["views_text"] == "84K views"
     assert payload["published_text"] == "10h ago"
     assert payload["videoInfo"] == raw["videoInfo"]
+
+
+def test_dynamic_mix_has_validated_watch_link_and_no_complete_snapshot():
+    row = saved_playlist(
+        playlist_id="RDabcdefghijk", status="dynamic_mix",
+        url="https://untrusted.test", snapshot_hash="", entry_count=0,
+    )
+    result = playlists.playlist_metadata(row)
+    assert result["url"] == (
+        "https://www.youtube.com/watch?v=abcdefghijk&list=RDabcdefghijk"
+    )
+    assert result["status"] == "dynamic_mix"
+    assert not result["complete"]
+    assert not result["snapshot_id"]

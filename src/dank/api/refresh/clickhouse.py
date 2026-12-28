@@ -15,7 +15,7 @@ class ClickHouseRefreshTargets:
     async def saved_playlists(self, playlist_id: str) -> Mapping[str, str]:
         where = " WHERE playlist_id = %(playlist_id)s" if playlist_id else ""
         result = await self._client.fetch_json(
-            "SELECT playlist_id, title FROM youtube_playlists" + where
+            "SELECT playlist_id, title, status FROM youtube_playlists" + where
             + " ORDER BY checked_at DESC LIMIT 1 BY playlist_id",
             {"playlist_id": playlist_id},
         )
@@ -23,6 +23,7 @@ class ClickHouseRefreshTargets:
         return {
             str(row["playlist_id"]): str(row.get("title") or "")
             for row in result.rows
+            if row.get("status") != "dynamic_mix"
         }
 
     async def channel_feeds(self) -> list[ChannelFeed]:

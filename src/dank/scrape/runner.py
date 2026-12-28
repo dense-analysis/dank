@@ -2034,7 +2034,15 @@ async def _prepare_youtube_playlists(
     for capture in batch.youtube_playlists:
         old = previous.get(capture.playlist_id)
 
-        if capture.status == "not_collected" and old:
+        if (capture.status == "not_collected" and old
+                and old.get("status") != "dynamic_mix"):
+            continue
+
+        if capture.status == "dynamic_mix" and old and (
+            old.get("status") == "dynamic_mix"
+            and all(old.get(key) == capture.metadata.get(key)
+                    for key in ("title", "thumbnail_url"))
+        ):
             continue
 
         row = _playlist_row(capture)
@@ -2043,12 +2051,20 @@ async def _prepare_youtube_playlists(
         preserve = bool(old and (
             (capture.status != "complete" and not capture.exhausted
              and old["snapshot_hash"])
-            or old["snapshot_hash"] == row["snapshot_hash"]
+            or (capture.status not in {"not_collected", "dynamic_mix"}
+                and old["snapshot_hash"] == row["snapshot_hash"])
         ))
 
         if preserve and old is not None:
-            row = {**old, "checked_at": capture.checked_at,
-                   "status": capture.status, "error_type": capture.error_type}
+            if capture.status == "dynamic_mix":
+                # Keep the current card alongside the last saved entries.
+                row["entry_count"] = old["entry_count"]
+                row["snapshot_hash"] = old["snapshot_hash"]
+            else:
+                row = {**old, "checked_at": capture.checked_at,
+                       "status": capture.status,
+                       "error_type": capture.error_type}
+
             row["observed_at"] = parse_datetime(old["observed_at"])
         elif row["snapshot_hash"]:
             # Insert all occurrences before publishing the snapshot pointer.

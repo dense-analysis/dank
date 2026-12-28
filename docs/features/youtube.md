@@ -370,6 +370,15 @@ section and each card identify the requested playlist. Repeated videos keep
 their separate positions. Only the playlist's continuation can extend the
 saved order. An unfamiliar response preserves the previous snapshot.
 
+A **Mix** opens a changing watch queue. DANK recognizes a Mix from the
+library card's playlist identity, matching playback action and seed video,
+plus a Mix icon or matching queue playback metadata. A title or ID prefix
+alone is insufficient. Its card stays in library order with the **Dynamic
+queue** label. Open it on YouTube for the current queue. Any earlier saved
+entries stay readable. A Mix has its own `dynamic_mix` status and uses none
+of the eight fixed playlist checks. Explicit playlist URLs still use the
+normal collector.
+
 Library discovery saves all observed cards first. Each library refresh checks
 up to eight never-checked or oldest checked playlists within three minutes;
 an individual playlist refresh checks that playlist directly. Each listing has

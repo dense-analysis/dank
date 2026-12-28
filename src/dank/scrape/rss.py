@@ -15,7 +15,13 @@ from urllib.parse import urldefrag, urljoin, urlparse
 
 import aiohttp
 
-from dank.html_utils import html_base_url, is_page_challenge, is_youtube_url
+from dank.feed_content import feed_is_excerpt
+from dank.html_utils import (
+    html_base_url,
+    html_text,
+    is_page_challenge,
+    is_youtube_url,
+)
 from dank.media_urls import canonical_media_url
 from dank.model import AssetDiscovery, RawPost
 from dank.progress import Progress
@@ -471,6 +477,46 @@ def _text(
     return child.text.strip()
 
 
+# These publisher feeds include the article in content:encoded. Require
+# substantial multi-paragraph text before relying on it as the sole body.
+FULL_ARTICLE_FEEDS = {
+    "www.etsy.com": "https://www.etsy.com/codeascraft/rss",
+    "thenewstack.io": "https://thenewstack.io/feed/",
+}
+MIN_FEED_ARTICLE_CHARS = 1200
+MIN_FEED_PARAGRAPHS = 3
+
+
+def _publisher_body(item: FeedPageDiscovery) -> str:
+    page = item.page
+
+    if FULL_ARTICLE_FEEDS.get(page.domain) != item.feed_final_url:
+        return ""
+
+    url = urlparse(page.url)
+
+    if url.scheme != "https" or url.netloc != page.domain:
+        return ""
+
+    root = _parse_xml_root(page.payload)
+
+    if root is None:
+        return ""
+
+    body = root.findtext(
+        "{http://purl.org/rss/1.0/modules/content/}encoded",
+    ) or ""
+
+    if (
+        body.lower().count("</p>") < MIN_FEED_PARAGRAPHS
+        or len(html_text(body)) < MIN_FEED_ARTICLE_CHARS
+        or is_page_challenge(body) or feed_is_excerpt(body, page.url)
+    ):
+        return ""
+
+    return body
+
+
 async def scrape_feed_batches(
     http_client: aiohttp.ClientSession,
     *,
@@ -496,7 +542,14 @@ async def scrape_feed_batches(
 
     # We batch page fetches separately from feed fetches.
     for page_chunk in itertools.batched(page_discoveries, batch_size):
-        discoveries = [discovery.page for discovery in page_chunk]
+        feed_bodies = {
+            item.page.url: body for item in page_chunk
+            if (body := _publisher_body(item))
+        } if keep_feed_on_fetch_failure else {}
+        discoveries = [
+            item.page for item in page_chunk
+            if item.page.url not in feed_bodies
+        ]
         page_results = await _fetch_pages(
             http_client,
             discoveries,
@@ -504,8 +557,8 @@ async def scrape_feed_batches(
         )
         fetched = sum(bool(page and page.text) for _, page in page_results)
         logger.info(
-            "%s: article batch fetched=%d, failed=%d",
-            domain, fetched, len(page_results) - fetched,
+            "%s: article batch fetched=%d, failed=%d, full feed bodies=%d",
+            domain, fetched, len(page_results) - fetched, len(feed_bodies),
         )
         # Index by page URL so we can preserve feed URL provenance per post.
         page_fetches = {
@@ -526,6 +579,7 @@ async def scrape_feed_batches(
                 page,
                 request_url=feed_discovery.feed_url,
                 feed_final_url=feed_discovery.feed_final_url,
+                feed_body=feed_bodies.get(feed_discovery.page.url, ""),
                 scraped_at=scraped_at,
             )
             raw_posts.append(raw_post)
@@ -673,6 +727,7 @@ def _build_raw_post(
     request_url: str,
     feed_final_url: str,
     scraped_at: datetime.datetime,
+    feed_body: str = "",
 ) -> tuple[RawPost, list[AssetDiscovery]]:
     page_html = page.text if page else ""
     page_final_url = page.url if page else None
@@ -688,11 +743,13 @@ def _build_raw_post(
         payload=_compose_payload(
             discovery.payload, page_html,
             page_final_url=page_final_url, feed_final_url=feed_final_url,
-            page_fetch_method=page.method if page else "http",
+            page_fetch_method=(
+                page.method if page else "feed" if feed_body else "http"
+            ),
         ),
     )
     assets = _extract_page_assets(
-        page_html,
+        page_html or feed_body,
         domain=discovery.domain,
         post_id=post_id,
         base_url=page_final_url or discovery.url,
@@ -717,7 +774,9 @@ def _compose_payload(
     if page_fetch_method != "http":
         payload["page_fetch_method"] = page_fetch_method
 
-    if not page_html:
+    if page_fetch_method == "feed":
+        payload["page_fetch_status"] = "feed_content"
+    elif not page_html:
         # Preserve the article failure alongside the retained feed entry.
         payload["page_fetch_status"] = "failed"
 

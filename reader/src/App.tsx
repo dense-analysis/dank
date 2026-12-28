@@ -44,6 +44,7 @@ import { useLocation } from "./hooks/useLocation";
 import { useReadPosts } from "./hooks/useReadPosts";
 import { useRefresh } from "./hooks/useRefresh";
 import { useSourceChanges } from "./hooks/useSourceChanges";
+import { useYouTubePlaylistDetail } from "./hooks/useYouTubePlaylistDetail";
 import { fetchPosts, fetchSources } from "./lib/api";
 import {
   collectedAccounts,
@@ -87,7 +88,19 @@ export function App() {
   const { params, navigate, backTo, backToConnection, positionError } =
     useLocation();
   const refresh = useRefresh(navigate);
-  const refreshTarget = refreshContext(params);
+  // Observe the detail view's existing cache entry without starting another request.
+  const viewedPlaylist = useYouTubePlaylistDetail(
+    params.get("youtube_playlist") ?? "",
+    (params.get("playlist_q") ?? "").trim(),
+    true,
+  );
+  const context = refreshContext(params);
+  const refreshTarget =
+    context?.scope.kind === "youtube" &&
+    context.scope.playlist_id &&
+    viewedPlaylist.data?.pages[0]?.playlist.status === "dynamic_mix"
+      ? undefined
+      : context;
   const refreshingHere =
     refreshTarget &&
     (refresh.jobs.some(

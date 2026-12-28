@@ -420,6 +420,10 @@ library with its previous search and sort.
 Playlist cards show saved view counts and publication-age labels when YouTube
 includes them in the listing. Hover the metadata for its capture time.
 
+A **Mix** card shows **Dynamic queue**. Open it on YouTube for the changing
+queue. The reader keeps any earlier saved videos and omits the fixed playlist
+refresh controls for a Mix.
+
 Refresh checks the library or the selected playlist. Its captured count, last
 check, and incomplete or failed status stay visible; saved videos remain
 available after a failed check. **Show updates** opens the refreshed playlist.

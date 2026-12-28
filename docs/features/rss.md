@@ -154,6 +154,14 @@ empty article HTML and `page_fetch_status: "failed"` in the raw payload.
 Known human-verification pages are also treated as failures, even when
 the server responds with HTTP 200.
 
+With that setting enabled, DANK can use full articles from the Code as Craft
+and The New Stack publisher feeds directly. It checks the exact feed and
+article host, requires at least three paragraphs and 1,200 characters of text
+in `content:encoded`, and rejects challenges and recognized excerpt links.
+Eligible entries keep the original XML and use `page_fetch_method` of `feed`
+and `page_fetch_status` of `feed_content`. DANK discovers media in the feed
+body and leaves page HTML empty. Other entries follow the usual article path.
+
 The [processor](processing.md) can use the retained feed's title, author,
 publication date and summary or full content. Keeping the entry does not
 schedule a later retry after these immediate attempts are exhausted. If the

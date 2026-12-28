@@ -85,12 +85,18 @@ def library_query(
 def playlist_metadata(row: dict[str, Any]) -> dict[str, Any]:
     status = str(row.get("status") or "not_collected")
     count = row.get("reported_count")
+    identifier = str(row["playlist_id"])
+    url = "https://www.youtube.com/playlist?list=" + identifier
+
+    if (status == "dynamic_mix" and identifier.startswith("RD")
+            and VIDEO_ID.fullmatch(identifier[2:])):
+        url = (f"https://www.youtube.com/watch?v={identifier[2:]}"
+               f"&list={identifier}")
 
     return {
-        "id": str(row["playlist_id"]),
+        "id": identifier,
         "title": str(row.get("title") or "Untitled playlist"),
-        "url": ("https://www.youtube.com/playlist?list="
-                + str(row["playlist_id"])),
+        "url": url,
         "description": str(row.get("description") or ""),
         "thumbnail_url": _http_url(row.get("thumbnail_url")),
         "channel": {
