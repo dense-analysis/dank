@@ -128,8 +128,9 @@ denial still leaves the file unavailable. See the
 Signed-out Chromium can return valid RSS as plain text for the Order-Order
 feed. The browser fallback checks the HTTPS host, path, response status and
 RSS channel with item links. It also supports that site's dated articles and
-public University of Arizona IT incident pages. Challenges still count as
-failures. Code as Craft and The New Stack can supply article bodies directly
+the public University of Arizona IT `/incident` page with or without a
+trailing slash. Challenges still count as failures. Code as Craft and The New
+Stack can supply article bodies directly
 in their feeds when [feed retention](features/rss.md#article-fetch-failures)
 is enabled. Length and excerpt checks cannot guarantee completeness. See
 the [browser tests](../tests/scrape/test_publisher_recovery.py) and

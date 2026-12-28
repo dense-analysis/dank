@@ -328,7 +328,8 @@ async def test_browser_timeout_closes_its_tab(
 @pytest.mark.parametrize("url", [
     "https://order-order.com/feed/",
     "https://order-order.com/2026/12/27/a-news-article/",
-    "https://it.arizona.edu/incident/example",
+    "https://it.arizona.edu/incident",
+    "https://it.arizona.edu/incident/",
 ])
 def test_verified_public_recovery_routes(url: str) -> None:
     assert supports_browser_recovery(url)
@@ -339,6 +340,8 @@ def test_verified_public_recovery_routes(url: str) -> None:
     "https://order-order.com/login/",
     "https://order-order.com.attacker.test/feed/",
     "https://it.arizona.edu/user/",
+    "https://it.arizona.edu/incident/example",
+    "https://it.arizona.edu/incident?private=1",
 ])
 def test_other_publisher_paths_are_outside_recovery(url: str) -> None:
     assert not supports_browser_recovery(url)

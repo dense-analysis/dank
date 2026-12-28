@@ -42,8 +42,8 @@ def supports_browser_recovery(url: str) -> bool:
 
     return (
         parsed.hostname in {"www.theregister.com", "netflixtechblog.com"}
-        or (parsed.hostname == "it.arizona.edu"
-            and parsed.path.startswith("/incident/"))
+        or (parsed.hostname == "it.arizona.edu" and not parsed.query
+            and parsed.path in {"/incident", "/incident/"})
         or (parsed.hostname == "order-order.com" and not parsed.query and (
             parsed.path == "/feed/" or re.fullmatch(
                 r"/[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-zA-Z0-9-]+/?", parsed.path,
