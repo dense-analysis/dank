@@ -91,6 +91,13 @@ CREATE TABLE IF NOT EXISTS scrape_source_runs (
 ENGINE = ReplacingMergeTree(version)
 ORDER BY (domain, started_at, run_id, source_index);
 
+CREATE TABLE IF NOT EXISTS scrape_x_login_reminders (
+    run_id UUID,
+    notified_at DateTime64(3, 'UTC') DEFAULT now64(3, 'UTC')
+)
+ENGINE = MergeTree
+ORDER BY notified_at;
+
 -- Upgrade existing history tables without rewriting previous observations.
 ALTER TABLE scrape_runs
     ADD COLUMN IF NOT EXISTS max_entries_per_feed UInt64 DEFAULT 0;

@@ -13,7 +13,7 @@ import zendriver
 
 from dank.config import XConversationSettings
 from dank.model import RawPost
-from dank.scrape.metrics import count
+from dank.scrape.metrics import count, record_error_type
 from dank.scrape.zendriver import NetworkCapture, NetworkResponse
 
 from .navigation import (
@@ -410,6 +410,7 @@ async def capture_conversation(
         if raise_on_sign_in and isinstance(error, SignInPromptError):
             raise
 
+        record_error_type(error)
         logger.warning("X discussion sign-in stopped: %s", error)
         reason = "login_required"
     except Exception:

@@ -4,6 +4,7 @@ import asyncio
 import datetime
 import json
 import pathlib
+import uuid
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any, NamedTuple, cast
@@ -13,6 +14,7 @@ import pytest
 
 from dank.config import (
     BrowserScrapeSettings,
+    EmailSettings,
     MediaSizeLimits,
     ScrapeSettings,
     Settings,
@@ -25,11 +27,13 @@ from dank.scrape.assets import download_assets
 from dank.scrape.assets.http import http_asset_path
 from dank.scrape.metrics import SourceMetrics, count, current_source
 from dank.scrape.runner import (
+    _notify_x_app_verification,  # pyright: ignore[reportPrivateUsage]
     _process_batches,  # pyright: ignore[reportPrivateUsage]
     run_scrape,
 )
 from dank.scrape.types import ScrapeBatch
 from dank.scrape.zendriver import BrowserConfig
+from dank.storage.clickhouse import QueryResult
 
 
 class _Client:
@@ -565,6 +569,107 @@ async def test_x_missing_accounts_and_login_failure_have_correct_outcomes(
     assert stats.status == ("failed" if accounts else "skipped")
     assert stats.counts["fetch_failures"] == int(bool(accounts))
     assert stats.error_type == ("LoginRequiredError" if accounts else "")
+
+
+@pytest.mark.parametrize(("stage", "state", "configured"), [
+    ("timeline", "app_verification", True),
+    ("home", "app_verification", True),
+    ("discussion", "app_verification", True),
+    ("timeline", "app_verification", False),
+    ("timeline", "login", True),
+    ("home", "limited", True),
+    ("timeline", "verify", True),
+    ("timeline", "email_code", True),
+])
+async def test_x_reminder_only_for_explicit_phone_verification(
+    harness: _Harness, monkeypatch: pytest.MonkeyPatch,
+    stage: str, state: str, *, configured: bool,
+) -> None:
+    mailbox = EmailSettings("imap.test", "inbox", "mail-secret")
+    settings = harness.settings._replace(
+        sources=(SourceConfig("x.com", ("writer",)),),
+        x=harness.settings.x._replace(
+            homepage=stage == "home", imap=mailbox if configured else None,
+        ),
+    )
+    page = SimpleNamespace(
+        browser=None, evaluate=AsyncMock(return_value=state), get=AsyncMock(),
+    )
+    browser = SimpleNamespace(get=AsyncMock(return_value=page))
+    monkeypatch.setattr(
+        _Browser, "get_browser", AsyncMock(return_value=browser),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "dank.scrape.x.home.NetworkCapture", Mock(return_value=AsyncMock()),
+    )
+    monkeypatch.setattr(
+        "dank.scrape.runner._load_pending_x_posts",
+        AsyncMock(return_value=[_post("x.com")._replace(source="x")]),
+    )
+    remind = AsyncMock(return_value=True)
+    monkeypatch.setattr("dank.scrape.runner.send_login_reminder", remind)
+
+    history = await run_scrape(settings, x_details=stage == "discussion")
+
+    assert history.sources[1].status == (
+        "partial" if stage == "discussion" else "failed"
+    )
+    assert history.sources[1].counts["fetch_failures"] == 1
+
+    if configured and state == "app_verification":
+        remind.assert_awaited_once_with(mailbox)
+        assert harness.client.rows["scrape_x_login_reminders"] == [
+            {"run_id": history.run_id},
+        ]
+    else:
+        remind.assert_not_awaited()
+        assert "scrape_x_login_reminders" not in harness.client.rows
+
+
+async def test_x_reminder_logs_only_successful_deliveries_and_skips_repeats(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mailbox = EmailSettings("imap.test", "inbox", "mail-secret")
+    client = AsyncMock()
+    client.fetch_json.side_effect = [
+        QueryResult([]), QueryResult([]), QueryResult([{"1": 1}]),
+        QueryResult([]),
+    ]
+    remind = AsyncMock(side_effect=[False, True, True])
+    monkeypatch.setattr("dank.scrape.runner.send_login_reminder", remind)
+    runs = [uuid.uuid4() for _ in range(4)]
+
+    for run in runs:
+        await _notify_x_app_verification(client, mailbox, run)
+
+    query = client.fetch_json.call_args.args[0]
+    assert "FROM scrape_x_login_reminders" in query
+    assert "notified_at > now64(3, 'UTC') - INTERVAL 24 HOUR" in query
+    assert remind.await_count == 3
+    assert [call.args for call in client.insert_rows.await_args_list] == [
+        ("scrape_x_login_reminders", [{"run_id": runs[1]}]),
+        ("scrape_x_login_reminders", [{"run_id": runs[3]}]),
+    ]
+    client.execute.assert_not_awaited()
+
+
+async def test_x_reminder_history_errors_do_not_abort_collection(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    mailbox = EmailSettings("imap.test", "inbox", "mail-secret")
+    client = AsyncMock()
+    client.fetch_json.side_effect = [TimeoutError(), QueryResult([])]
+    client.insert_rows.side_effect = TimeoutError()
+    remind = AsyncMock(return_value=True)
+    monkeypatch.setattr("dank.scrape.runner.send_login_reminder", remind)
+
+    await _notify_x_app_verification(client, mailbox, uuid.uuid4())
+    remind.assert_not_awaited()
+
+    await _notify_x_app_verification(client, mailbox, uuid.uuid4())
+    remind.assert_awaited_once_with(mailbox)
+    assert "delivered but could not be recorded" in caplog.text
 
 
 async def test_history_snapshots_source_options_and_limit_between_runs(

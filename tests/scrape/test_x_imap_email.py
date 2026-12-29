@@ -1,6 +1,8 @@
 import datetime
 import imaplib
 from email.message import EmailMessage
+from email.parser import BytesParser
+from email.policy import default
 from email.utils import format_datetime
 from unittest.mock import MagicMock
 
@@ -92,3 +94,44 @@ async def test_imap_errors_omit_server_payloads(
         await imap_email.wait_for_code(MAILBOX, SINCE)
 
     assert MAILBOX.password not in str(info.value)
+
+
+async def test_phone_reminder_appends_an_unread_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect = MagicMock()
+    client = connect.return_value.__enter__.return_value
+    client.append.return_value = ("OK", [b"saved"])
+    monkeypatch.setattr(imap_email.imaplib, "IMAP4_SSL", connect)
+
+    assert await imap_email.send_login_reminder(MAILBOX)
+
+    assert connect.call_args.args == (MAILBOX.host, MAILBOX.port)
+    assert connect.call_args.kwargs["ssl_context"].check_hostname
+    client.login.assert_called_once_with(MAILBOX.username, MAILBOX.password)
+    inbox, flags, _, raw = client.append.call_args.args
+    assert inbox == "INBOX"
+    assert flags is None
+    message = BytesParser(_class=EmailMessage, policy=default).parsebytes(raw)
+    assert "Log in to X" in str(message["Subject"])
+    assert "X app on your phone" in message.get_content()
+    assert MAILBOX.password.encode() not in raw
+    assert imap_email.code_from_message(raw, SINCE) is None
+
+
+async def test_failed_reminders_are_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    connect = MagicMock()
+    client = connect.return_value.__enter__.return_value
+    client.append.side_effect = [
+        imaplib.IMAP4.error(MAILBOX.password),
+        ("NO", [MAILBOX.password.encode()]),
+    ]
+    monkeypatch.setattr(imap_email.imaplib, "IMAP4_SSL", connect)
+
+    assert not await imap_email.send_login_reminder(MAILBOX)
+    assert not await imap_email.send_login_reminder(MAILBOX)
+    assert caplog.text.count("Could not add the X login reminder") == 2
+    assert MAILBOX.password not in caplog.text

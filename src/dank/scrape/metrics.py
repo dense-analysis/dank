@@ -265,6 +265,13 @@ def count(name: str, amount: int = 1) -> None:
         source.counts[name] += amount
 
 
+def record_error_type(error: Exception) -> None:
+    source = current_source.get()
+
+    if source is not None:
+        source.error_type = type(error).__name__
+
+
 @contextmanager
 def request_metrics(*, retry: bool = False) -> Generator[None]:
     source = current_source.get()

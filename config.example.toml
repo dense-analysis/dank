@@ -116,7 +116,7 @@ backup_count = 14
 # username = "op://Personal/X/username"
 # password = "op://Personal/X/password"
 
-# Optional IMAP settings for X sign-in codes.
+# Optional IMAP inbox for X sign-in codes and phone verification reminders.
 # [email]
 # host = "imap.example.com"
 # username = "you@example.com"

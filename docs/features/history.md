@@ -18,6 +18,10 @@ state per run/source. A running row is written when a run or source starts;
 its final row is written when it finishes. Completed sources are visible while
 other sources continue. Each new invocation preserves previous runs.
 
+The separate `scrape_x_login_reminders` log appends one row per successful
+[X phone verification reminder](x.md#expired-sessions). Each row contains
+`run_id` and `notified_at` in UTC.
+
 Outcomes are `completed`, `partial`, `failed`, `skipped` or `cancelled`.
 A partial result has saved records and unsuccessful fetches or downloads.
 X login failures also count as fetch failures. A source without discoverable

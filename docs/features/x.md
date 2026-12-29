@@ -306,9 +306,19 @@ over TLS in read-only mode for a code sent since the current attempt. Collection
 resumes in the same browser once X confirms sign-in.
 
 If X shows “Performing security verification” or directs you to its app, DANK
-stops automatic sign-in and logs the reason. Complete human verification in
-the X app on your phone. For browser verification, use `make x-login` or
-`make x-login MODE=native`.
+stops X collection and logs the reason. Open the X app on your phone, log in
+again and complete verification. DANK can retry on the next scrape. For
+browser verification, use `make x-login` or `make x-login MODE=native`.
+
+With `[email]` configured, that phone prompt also triggers an unread reminder
+in the same inbox. DANK uses IMAP `APPEND` directly on `INBOX`, which requires
+write access. No SMTP settings are needed. Ordinary sign-in prompts, emailed
+codes and timeouts do not trigger reminders.
+
+After each successful delivery, DANK appends the run ID and the database's
+UTC timestamp to `scrape_x_login_reminders` in ClickHouse. Scrapes using that
+database skip further reminders for 24 hours. If IMAP rejects the message,
+DANK logs a warning and can retry on the next phone prompt.
 
 ## Collected data
 

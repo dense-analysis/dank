@@ -29,6 +29,7 @@ from dank.config import (
     MEDIA_DOWNLOAD_TYPES,
     NO_SIZE_LIMITS,
     AccountScheduleSettings,
+    EmailSettings,
     HackerNewsSettings,
     MediaSizeLimits,
     RedditSettings,
@@ -104,7 +105,11 @@ from dank.scrape.x import (
 )
 from dank.scrape.x.conversations import canonical_post_url
 from dank.scrape.x.home import scrape_x_for_you
-from dank.scrape.x.session import LoginRequiredError
+from dank.scrape.x.imap_email import send_login_reminder
+from dank.scrape.x.session import (
+    AppVerificationRequiredError,
+    LoginRequiredError,
+)
 from dank.scrape.youtube import scrape_youtube_feeds
 from dank.scrape.youtube.channels import CHANNEL_ID, channel_icon_url
 from dank.scrape.youtube.feeds import configured_feeds, is_scheduled_channel
@@ -982,6 +987,15 @@ async def _collect_source(
                     ))
                     history.queue_size += 1
 
+                if (
+                    stats.error_type == AppVerificationRequiredError.__name__
+                    and source.domain == "x.com"
+                    and settings.x.imap is not None
+                ):
+                    await _notify_x_app_verification(
+                        client, settings.x.imap, history.run_id,
+                    )
+
             stats.collected()
             logger.info(
                 "%s: collection finished; posts=%d; references=%d; "
@@ -1021,6 +1035,35 @@ async def _collect_source(
         "scrape_source_runs", [stats.row(history.run_id, 2)],
     )
     history.saved_sources.add(index)
+
+
+async def _notify_x_app_verification(
+    client: ClickHouseClient, mailbox: EmailSettings, run_id: uuid.UUID,
+) -> None:
+    # X discovery is serialized. Use the database clock for both the check
+    # and the log so a scraper's local clock cannot shorten the interval.
+    try:
+        recent = await client.fetch_json(
+            "SELECT 1 FROM scrape_x_login_reminders "
+            "WHERE notified_at > now64(3, 'UTC') - INTERVAL 24 HOUR LIMIT 1",
+        )
+    except Exception:
+        logger.warning("Could not check X login reminder history, skipping")
+
+        return
+
+    if recent.rows or not await send_login_reminder(mailbox):
+        return
+
+    try:
+        await client.insert_rows(
+            "scrape_x_login_reminders", [{"run_id": run_id}],
+        )
+    except Exception:
+        logger.warning(
+            "X login reminder delivered but could not be recorded. "
+            "The next scrape may send another reminder.",
+        )
 
 
 async def _discover_source_batches(

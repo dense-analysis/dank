@@ -14,7 +14,7 @@ import zendriver
 
 from dank.config import XSettings
 from dank.model import AssetDiscovery, RawPost
-from dank.scrape.metrics import count, current_source
+from dank.scrape.metrics import count, record_error_type
 from dank.scrape.types import ScrapeBatch
 from dank.scrape.x import (
     XBrowser,
@@ -311,11 +311,7 @@ def _response_items(response: NetworkResponse) -> list[dict[str, Any]]:
 
 def _handle_failure(error: Exception, retained: int) -> None:
     count("fetch_failures")
-    stats = current_source.get()
-
-    if stats is not None:
-        stats.error_type = type(error).__name__
-
+    record_error_type(error)
     logger.warning(
         "X For You %s; retained=%d: %s",
         "partial" if retained else "failed", retained, error,

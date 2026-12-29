@@ -26,6 +26,7 @@ change its schema.
 | --- | --- |
 | `scrape_runs` | Run timings, outcomes, totals and runtime limits |
 | `scrape_source_runs` | Per-source timings, outcomes and counters |
+| `scrape_x_login_reminders` | Append-only log of successful [X phone verification reminders](x.md#expired-sessions) |
 | `site_feeds` | Discovered feed URLs and discovery timestamps |
 | `raw_posts` | Source IDs, URLs, timestamps and retained payloads |
 | `raw_assets` | Discovered asset references and download paths |

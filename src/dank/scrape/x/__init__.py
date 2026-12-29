@@ -14,7 +14,7 @@ from zendriver.core.connection import ProtocolException
 
 from dank.config import BrowserScrapeSettings, XSettings
 from dank.model import AssetDiscovery, RawPost
-from dank.scrape.metrics import count, current_source
+from dank.scrape.metrics import count, current_source, record_error_type
 from dank.scrape.types import ScrapeBatch
 from dank.scrape.zendriver import (
     BrowserProfileBusyError,
@@ -309,10 +309,7 @@ class XBrowser:
 
 def _record_failure(error: Exception) -> None:
     count("fetch_failures")
-    stats = current_source.get()
-
-    if stats is not None:
-        stats.error_type = type(error).__name__
+    record_error_type(error)
 
 
 async def scrape_x_accounts(
@@ -532,6 +529,7 @@ async def _capture_saved_post(
                     page, post, settings.conversation,
                 )
         except LoginRequiredError as error:
+            record_error_type(error)
             logger.warning("X discussion sign-in stopped: %s", error)
             reason = "login_required"
         except RECOVERABLE_BROWSER_ERRORS:
