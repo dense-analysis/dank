@@ -1,5 +1,7 @@
 .venv
 *.pyc
+# Ignore Diff files in the repo
+*.diff
 config.toml
 /postgres-password
 /backups/
